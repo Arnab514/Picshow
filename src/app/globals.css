@@ -611,7 +611,7 @@ input:focus-visible {
 }
 
 .library-toolbar {
-  margin: 29px 0 24px;
+  margin: 29px 0 10px;
   padding-bottom: 16px;
   display: flex;
   align-items: center;
@@ -636,7 +636,7 @@ input:focus-visible {
 
 .category-chip,
 .saved-filter {
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 11px;
   display: inline-flex;
   flex: 0 0 auto;
@@ -651,6 +651,7 @@ input:focus-visible {
   font-size: 10px;
   font-weight: 600;
   transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  touch-action: manipulation;
 }
 
 .category-chip:hover,
@@ -691,6 +692,41 @@ input:focus-visible {
 .saved-filter.is-active .saved-count {
   background: #ffffff2a;
   color: white;
+}
+
+.subcategory-list {
+  margin: 0 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.subcategory-list::-webkit-scrollbar {
+  display: none;
+}
+
+.subcategory-chip {
+  min-height: 38px;
+  padding: 0 14px;
+  flex: 0 0 auto;
+  border: 1px solid #e4e3db;
+  border-radius: 999px;
+  background: #fffefa;
+  color: #73796f;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.subcategory-chip.is-active {
+  border-color: #9bab97;
+  background: #e8ede4;
+  color: var(--green);
 }
 
 .pose-grid {
@@ -771,6 +807,7 @@ input:focus-visible {
 }
 
 .card-category {
+  max-width: calc(100% - 24px);
   bottom: 12px;
   left: 12px;
   padding: 6px 9px;
@@ -781,6 +818,9 @@ input:focus-visible {
   color: #47574a;
   font-size: 9px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   backdrop-filter: blur(4px);
 }
 
@@ -1360,6 +1400,8 @@ input:focus-visible {
   overflow-y: auto;
   background: #1d241f;
   color: #fffefa;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
 }
 
 .camera-header {
@@ -1423,6 +1465,8 @@ input:focus-visible {
   border-radius: 9px;
   background:
     radial-gradient(ellipse at 51% 42%, #414f44 0, #263129 42%, #202822 78%);
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .camera-frame.has-photo {
@@ -1714,6 +1758,73 @@ input:focus-visible {
   background: #ffffff0d;
   color: white;
   cursor: pointer;
+}
+
+.camera-control-secondary.is-active {
+  border-color: #dce5d8;
+  background: #dce5d8;
+  color: #26342b;
+}
+
+.camera-zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.camera-zoom-button {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ffffff34;
+  border-radius: 50%;
+  background: #ffffff0d;
+  color: white;
+  cursor: pointer;
+}
+
+.camera-zoom-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.camera-zoom-slider {
+  min-width: 0;
+  flex: 1;
+}
+
+.camera-zoom-slider > div {
+  display: flex;
+  justify-content: space-between;
+  color: #f7f7f1;
+  font-size: 12px;
+}
+
+.camera-zoom-slider > div span {
+  color: #c2cdc0;
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-zoom-slider label {
+  cursor: pointer;
+}
+
+.camera-zoom-slider input {
+  width: 100%;
+  height: 38px;
+  margin: 3px 0 0;
+  accent-color: #cfddca;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.camera-notice {
+  margin: 3px 0;
+  color: #e8d2a7;
+  font-size: 10px;
+  text-align: center;
 }
 
 .shutter {
@@ -2081,8 +2192,8 @@ input:focus-visible {
   }
 
   .library-toolbar {
-    margin: 17px -19px 17px;
-    padding: 0 19px 13px;
+    margin: 17px -19px 10px;
+    padding: 0 19px 8px;
     align-items: flex-start;
     gap: 8px;
   }
@@ -2093,14 +2204,26 @@ input:focus-visible {
 
   .category-chip {
     min-height: 44px;
-    padding-inline: 12px;
-    font-size: 11px;
+    padding-inline: 11px;
+    font-size: 10px;
   }
 
   .saved-filter {
     min-height: 44px;
+    padding-inline: 10px;
+    font-size: 10px;
+  }
+
+  .subcategory-list {
+    margin: 0 -19px 17px;
+    padding: 0 19px 3px;
+    gap: 6px;
+  }
+
+  .subcategory-chip {
+    min-height: 40px;
     padding-inline: 12px;
-    font-size: 11px;
+    font-size: 10px;
   }
 
   .pose-grid {
@@ -2395,8 +2518,8 @@ input:focus-visible {
   }
 
   .camera-frame {
-    height: min(58dvh, 680px);
-    min-height: 300px;
+    height: min(48dvh, 540px);
+    min-height: 240px;
     flex: 0 1 auto;
     border-radius: 7px;
   }
@@ -2409,6 +2532,19 @@ input:focus-visible {
   .guide-options {
     grid-template-columns: 1.3fr 1fr;
     gap: 8px;
+  }
+
+  .camera-zoom-control {
+    gap: 8px;
+  }
+
+  .camera-zoom-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .camera-zoom-slider > div {
+    font-size: 11px;
   }
 
   .guide-mode-label,

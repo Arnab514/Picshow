@@ -25,16 +25,14 @@ import { getSupabaseClient } from "@/lib/supabase";
 type CategoryFilter = "All poses" | "Saved" | PoseCategory;
 
 const categorySymbols: Record<PoseCategory, string> = {
-  Wedding: "✳",
+  Aesthetic: "✦",
   Travel: "↗",
+  Bike: "↗",
+  Car: "↗",
   Couples: "♡",
-  Men: "◌",
-  Women: "✦",
-  "Bike & Car": "↗",
+  Wedding: "✳",
   Friends: "✦",
-  Professional: "◌",
-  Festivals: "✳",
-  Candid: "☼",
+  Portraits: "◌",
 };
 
 function initials(name: string) {
@@ -49,6 +47,7 @@ function initials(name: string) {
 export default function Home() {
   const [activeCategory, setActiveCategory] =
     useState<CategoryFilter>("All poses");
+  const [activeSubcategory, setActiveSubcategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const favorites = useFavorites();
   const [selectedPose, setSelectedPose] = useState<Pose | null>(null);
@@ -87,15 +86,25 @@ export default function Home() {
         activeCategory === "All poses" ||
         (activeCategory === "Saved"
           ? favorites.includes(pose.id)
-          : pose.category === activeCategory);
+          : pose.category === activeCategory &&
+            (!activeSubcategory || pose.subcategory === activeSubcategory));
       const matchesSearch =
         !query ||
-        `${pose.title} ${pose.category} ${pose.description}`
+        `${pose.title} ${pose.category} ${pose.subcategory} ${pose.description}`
           .toLowerCase()
           .includes(query);
       return matchesCategory && matchesSearch;
     });
-  }, [activeCategory, favorites, search]);
+  }, [activeCategory, activeSubcategory, favorites, search]);
+
+  const subcategories =
+    activeCategory !== "All poses" && activeCategory !== "Saved"
+      ? [...new Set(
+          poses
+            .filter((pose) => pose.category === activeCategory)
+            .map((pose) => pose.subcategory),
+        )]
+      : [];
 
   function toggleFavorite(poseId: string) {
     const nextFavorites = favorites.includes(poseId)
@@ -134,8 +143,14 @@ export default function Home() {
 
   function displaySaved() {
     setActiveCategory("Saved");
+    setActiveSubcategory(null);
     setSearch("");
     scrollToPoses();
+  }
+
+  function selectCategory(category: CategoryFilter) {
+    setActiveCategory(category);
+    setActiveSubcategory(null);
   }
 
   const displayName =
@@ -287,21 +302,26 @@ export default function Home() {
 
           <div className="library-toolbar">
             <div className="category-list" aria-label="Filter poses">
+              <button
+                aria-pressed={activeCategory === "All poses"}
+                className={`category-chip${activeCategory === "All poses" ? " is-active" : ""}`}
+                onClick={() => selectCategory("All poses")}
+                type="button"
+              >
+                <Sparkles aria-hidden="true" size={14} />
+                All poses
+              </button>
               {categories.map((category) => (
                 <button
                   aria-pressed={activeCategory === category}
                   className={`category-chip${activeCategory === category ? " is-active" : ""}`}
                   key={category}
-                  onClick={() => setActiveCategory(category)}
+                  onClick={() => selectCategory(category)}
                   type="button"
                 >
-                  {category === "All poses" ? (
-                    <Sparkles aria-hidden="true" size={14} />
-                  ) : (
-                    <span aria-hidden="true" className="category-symbol">
-                      {categorySymbols[category]}
-                    </span>
-                  )}
+                  <span aria-hidden="true" className="category-symbol">
+                    {categorySymbols[category]}
+                  </span>
                   {category}
                 </button>
               ))}
@@ -319,6 +339,29 @@ export default function Home() {
               )}
             </button>
           </div>
+          {subcategories.length > 0 && (
+            <div className="subcategory-list" aria-label={`${activeCategory} subcategories`}>
+              <button
+                aria-pressed={activeSubcategory === null}
+                className={`subcategory-chip${activeSubcategory === null ? " is-active" : ""}`}
+                onClick={() => setActiveSubcategory(null)}
+                type="button"
+              >
+                All {activeCategory.toLowerCase()}
+              </button>
+              {subcategories.map((subcategory) => (
+                <button
+                  aria-pressed={activeSubcategory === subcategory}
+                  className={`subcategory-chip${activeSubcategory === subcategory ? " is-active" : ""}`}
+                  key={subcategory}
+                  onClick={() => setActiveSubcategory(subcategory)}
+                  type="button"
+                >
+                  {subcategory}
+                </button>
+              ))}
+            </div>
+          )}
 
           {filteredPoses.length > 0 ? (
             <div className="pose-grid">
@@ -337,7 +380,7 @@ export default function Home() {
                     </span>
                     <span className="card-category">
                       <span aria-hidden="true">{categorySymbols[pose.category]}</span>
-                      {pose.category}
+                      {pose.category} · {pose.subcategory}
                     </span>
                   </button>
                   <div className="pose-card-info">
@@ -398,7 +441,7 @@ export default function Home() {
               {activeCategory === "Saved" && (
                 <button
                   className="text-link"
-                  onClick={() => setActiveCategory("All poses")}
+                  onClick={() => selectCategory("All poses")}
                   type="button"
                 >
                   Explore all poses <ArrowRight size={15} />

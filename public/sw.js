@@ -1,4 +1,4 @@
-const CACHE_NAME = "posely-shell-v2";
+const CACHE_NAME = "posely-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

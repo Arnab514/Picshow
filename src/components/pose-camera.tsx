@@ -1,16 +1,42 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   ArrowLeft,
   Camera,
   Check,
   Download,
+  Flashlight,
+  FlashlightOff,
   RotateCcw,
   RotateCw,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import type { Pose } from "@/lib/poses";
+
+type CameraZoomRange = {
+  min: number;
+  max: number;
+  step: number;
+};
+
+type ExtendedCameraCapabilities = MediaTrackCapabilities & {
+  torch?: boolean;
+  zoom?: CameraZoomRange;
+};
+
+type ExtendedCameraConstraintSet = MediaTrackConstraintSet & {
+  torch?: boolean;
+  zoom?: number;
+};
+
+const DIGITAL_ZOOM_RANGE: CameraZoomRange = {
+  min: 1,
+  max: 3,
+  step: 0.1,
+};
 
 type PoseCameraProps = {
   pose: Pose;
@@ -22,9 +48,17 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const photoBlobRef = useRef<Blob | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDistanceRef = useRef<number | null>(null);
   const [cameraError, setCameraError] = useState("");
+  const [cameraNotice, setCameraNotice] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
+  const [zoomRange, setZoomRange] = useState(DIGITAL_ZOOM_RANGE);
+  const [zoom, setZoom] = useState(1);
+  const [nativeZoomAvailable, setNativeZoomAvailable] = useState(false);
+  const [torchAvailable, setTorchAvailable] = useState(false);
+  const [torchEnabled, setTorchEnabled] = useState(false);
   const [guideOpacity, setGuideOpacity] = useState(55);
   const [mirrorGuide, setMirrorGuide] = useState(false);
   const [photo, setPhoto] = useState("");
@@ -67,6 +101,43 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
         }
 
         streamRef.current = stream;
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack && typeof videoTrack.getCapabilities === "function") {
+          const capabilities =
+            videoTrack.getCapabilities() as ExtendedCameraCapabilities;
+          const nativeZoom = capabilities.zoom;
+          if (
+            nativeZoom &&
+            Number.isFinite(nativeZoom.min) &&
+            Number.isFinite(nativeZoom.max) &&
+            nativeZoom.max > nativeZoom.min
+          ) {
+            const supportedRange = {
+              min: nativeZoom.min,
+              max: nativeZoom.max,
+              step: nativeZoom.step > 0 ? nativeZoom.step : 0.1,
+            };
+            const initialZoom = Math.min(
+              supportedRange.max,
+              Math.max(supportedRange.min, 1),
+            );
+            setZoomRange(supportedRange);
+            setZoom(initialZoom);
+            setNativeZoomAvailable(true);
+          } else {
+            setZoomRange(DIGITAL_ZOOM_RANGE);
+            setZoom(1);
+            setNativeZoomAvailable(false);
+          }
+          setTorchAvailable(capabilities.torch === true);
+        } else {
+          setZoomRange(DIGITAL_ZOOM_RANGE);
+          setZoom(1);
+          setNativeZoomAvailable(false);
+          setTorchAvailable(false);
+        }
+        setTorchEnabled(false);
+        setCameraNotice("");
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
@@ -95,10 +166,102 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
 
   function switchCamera() {
     setCameraError("");
+    setCameraNotice("");
     setCameraReady(false);
+    setNativeZoomAvailable(false);
+    setTorchAvailable(false);
+    setTorchEnabled(false);
+    setZoomRange(DIGITAL_ZOOM_RANGE);
+    setZoom(1);
     setFacingMode((current) =>
       current === "user" ? "environment" : "user",
     );
+  }
+
+  function setCameraZoom(value: number) {
+    const clampedZoom = Math.min(
+      zoomRange.max,
+      Math.max(zoomRange.min, value),
+    );
+    const nextZoom =
+      Math.round(
+        (clampedZoom - zoomRange.min) / zoomRange.step,
+      ) *
+        zoomRange.step +
+      zoomRange.min;
+    setZoom(nextZoom);
+
+    if (!nativeZoomAvailable) return;
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+
+    void track
+      .applyConstraints({
+        advanced: [{ zoom: nextZoom } as ExtendedCameraConstraintSet],
+      })
+      .catch((error: unknown) => {
+        console.warn("Native camera zoom failed; using digital zoom:", error);
+        setNativeZoomAvailable(false);
+        setZoomRange(DIGITAL_ZOOM_RANGE);
+        setZoom(Math.min(DIGITAL_ZOOM_RANGE.max, Math.max(1, nextZoom)));
+        setCameraNotice("Using digital zoom for this camera.");
+      });
+  }
+
+  function toggleTorch() {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+
+    const nextTorchState = !torchEnabled;
+    void track
+      .applyConstraints({
+        advanced: [
+          { torch: nextTorchState } as ExtendedCameraConstraintSet,
+        ],
+      })
+      .then(() => setTorchEnabled(nextTorchState))
+      .catch((error: unknown) => {
+        console.warn("Could not change the camera flashlight:", error);
+        setTorchAvailable(false);
+        setTorchEnabled(false);
+        setCameraNotice("Flashlight control isn’t available on this camera.");
+      });
+  }
+
+  function pointerDistance() {
+    const [first, second] = [...pointersRef.current.values()];
+    if (!first || !second) return null;
+    return Math.hypot(first.x - second.x, first.y - second.y);
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "touch") return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    pinchDistanceRef.current = pointerDistance();
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (!pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+
+    const nextDistance = pointerDistance();
+    if (nextDistance === null || pinchDistanceRef.current === null) return;
+    if (pinchDistanceRef.current > 0) {
+      setCameraZoom(zoom * (nextDistance / pinchDistanceRef.current));
+    }
+    pinchDistanceRef.current = nextDistance;
+  }
+
+  function handlePointerEnd(event: PointerEvent<HTMLDivElement>) {
+    pointersRef.current.delete(event.pointerId);
+    pinchDistanceRef.current = pointerDistance();
   }
 
   function capturePhoto() {
@@ -120,6 +283,13 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
       sourceX = (video.videoWidth - sourceWidth) / 2;
     } else {
       sourceHeight = video.videoWidth / frameRatio;
+      sourceY = (video.videoHeight - sourceHeight) / 2;
+    }
+
+    if (!nativeZoomAvailable && zoom > 1) {
+      sourceWidth /= zoom;
+      sourceHeight /= zoom;
+      sourceX = (video.videoWidth - sourceWidth) / 2;
       sourceY = (video.videoHeight - sourceHeight) / 2;
     }
 
@@ -219,6 +389,10 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
       <main className="camera-main">
         <div
           className={`camera-frame${photo ? " has-photo" : ""}`}
+          onPointerCancel={handlePointerEnd}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
           ref={frameRef}
         >
           {photo ? (
@@ -236,6 +410,9 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
                 muted
                 playsInline
                 ref={videoRef}
+                style={{
+                  transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${nativeZoomAvailable ? 1 : zoom})`,
+                }}
               />
               {cameraReady && (
                 <div
@@ -296,6 +473,41 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
         <div className="camera-controls">
           {!photo ? (
             <>
+              <div className="camera-zoom-control">
+                <button
+                  aria-label="Zoom out"
+                  className="camera-zoom-button"
+                  disabled={zoom <= zoomRange.min}
+                  onClick={() => setCameraZoom(zoom - zoomRange.step)}
+                  type="button"
+                >
+                  <ZoomOut aria-hidden="true" size={18} />
+                </button>
+                <div className="camera-zoom-slider">
+                  <div>
+                    <label htmlFor="camera-zoom">Camera zoom</label>
+                    <span>{zoom.toFixed(1)}×</span>
+                  </div>
+                  <input
+                    id="camera-zoom"
+                    max={zoomRange.max}
+                    min={zoomRange.min}
+                    onChange={(event) => setCameraZoom(Number(event.target.value))}
+                    step={zoomRange.step}
+                    type="range"
+                    value={zoom}
+                  />
+                </div>
+                <button
+                  aria-label="Zoom in"
+                  className="camera-zoom-button"
+                  disabled={zoom >= zoomRange.max}
+                  onClick={() => setCameraZoom(zoom + zoomRange.step)}
+                  type="button"
+                >
+                  <ZoomIn aria-hidden="true" size={18} />
+                </button>
+              </div>
               <div className="guide-options" aria-label="Pose guide options">
                 <div className="guide-mode-label">
                   <Camera aria-hidden="true" size={17} />
@@ -347,10 +559,31 @@ export function PoseCamera({ pose, onClose }: PoseCameraProps) {
                 >
                   <span />
                 </button>
-                <span className="camera-control-spacer" aria-hidden="true" />
+                {torchAvailable ? (
+                  <button
+                    aria-label={torchEnabled ? "Turn flashlight off" : "Turn flashlight on"}
+                    aria-pressed={torchEnabled}
+                    className={`camera-control-secondary${torchEnabled ? " is-active" : ""}`}
+                    onClick={toggleTorch}
+                    type="button"
+                  >
+                    {torchEnabled ? (
+                      <FlashlightOff aria-hidden="true" size={20} />
+                    ) : (
+                      <Flashlight aria-hidden="true" size={20} />
+                    )}
+                  </button>
+                ) : (
+                  <span className="camera-control-spacer" aria-hidden="true" />
+                )}
               </div>
+              {cameraNotice && (
+                <p aria-live="polite" className="camera-notice">
+                  {cameraNotice}
+                </p>
+              )}
               <p className="camera-hint">
-                Match the photo and your pose tip. The reference won’t be in your photo.
+                Pinch to zoom. Match the photo and your pose tip. The reference won’t be in your photo.
               </p>
             </>
           ) : (
