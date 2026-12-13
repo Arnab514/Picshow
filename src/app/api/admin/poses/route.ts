@@ -1,7 +1,9 @@
 import { validatePhoto } from "@/lib/validate-photo";
 import { adminClient, failure, guard, json } from "@/lib/supabase";
 import { bucket, fetchUploads } from "@/lib/uploads";
-import { categories, poseTags, type PoseTag } from "@/lib/poses";
+import { readDirectory } from "@/lib/directory-server";
+import { labels, audiences, type Audience } from "@/lib/categories";
+import { poseTags, type PoseTag } from "@/lib/poses";
 
 export async function GET() {
   const client = await adminClient();
@@ -27,13 +29,16 @@ export async function POST(request: Request) {
   const description = String(form.get("description") ?? "").trim();
   const path = form.get("path");
   const tags = form.getAll("tags");
+  const directory = await readDirectory(client);
+  if (!directory) return failure("Check library-management.sql.", 503);
+  const audience = (form.get("audience") ?? "Auto") as Audience;
   if (description.length > 500 || !title || title.length > 80 || !tip || tip.length > 300 ||
-      !categories.some(c => c.subcategories.some(s => path === c.name + "/" + s)) ||
+      typeof path !== "string" || !labels(directory.groups).has(path) || !audiences.includes(audience) ||
       tags.length > poseTags.length || !tags.every(t => poseTags.includes(t as PoseTag)))
     return failure("Check the pose details.");
   const bytes = await validatePhoto(photo);
   if (bytes instanceof Response) return bytes;
-  const row = { id: crypto.randomUUID(), title, tip, description, path, tags,
+  const row = { id: crypto.randomUUID(), title, tip, description, path, audience, tags,
     featured: form.has("featured"), published: true };
   const storage = client.storage.from(bucket);
   const key = row.id + ".webp";

@@ -12,6 +12,9 @@ const env = {
   SESSION_SECRET: "test-only-12345678901234567890123456789",
 };
 let builtin;
+let directory = { version: 0, groups: null };
+let cleanup = [];
+let removed = [];
 let admin = false, row, image, revoked = false;
 const mock = createServer(async (req, res) => {
   const chunks = [];
@@ -33,6 +36,32 @@ const mock = createServer(async (req, res) => {
   if (path === "/auth/v1/logout" && loggedIn) {
     revoked = true;
     return send({});
+  }
+  if (path === "/rest/v1/pose_categories") {
+    if (req.method === "GET") return send(directory);
+    assert.ok(loggedIn && admin);
+    assert.equal(url.searchParams.get("version"), "eq." + directory.version);
+    directory = JSON.parse(body);
+    return send([{ id: 1 }]);
+  }
+  if (path === "/rest/v1/rpc/delete_library_pose") {
+    assert.ok(loggedIn && admin);
+    const { pose_id, kind, expected_version } = JSON.parse(body);
+    if (kind === "upload") {
+      assert.equal(pose_id, row.id);
+      cleanup.push({ photo_id: row.id });
+      row = undefined;
+    } else {
+      if ((builtin?.version ?? "") !== expected_version) return send(false);
+      if (builtin?.photo_id) cleanup.push({ photo_id: builtin.photo_id });
+      builtin = kind === "original" ? { id: pose_id, state: "deleted" } : undefined;
+    }
+    return send(true);
+  }
+  if (path === "/rest/v1/pose_cleanup") {
+    assert.ok(loggedIn && admin);
+    if (req.method === "DELETE") cleanup = [];
+    return send(cleanup);
   }
   if (path === "/rest/v1/builtin_catalog") {
     assert.ok(!loggedIn);
@@ -61,6 +90,11 @@ const mock = createServer(async (req, res) => {
       image = body;
       return send({ Key: path });
     }
+    if (req.method === "DELETE") {
+      assert.ok(loggedIn && admin);
+      removed = JSON.parse(body).prefixes;
+      return send([]);
+    }
     if (row?.published || (loggedIn && admin)) return res.end(image);
   }
   return send({ error: "Unavailable" }, 404);
@@ -71,7 +105,8 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
 let cookie = "";
 async function call(path, expected, body, method = body ? "POST" : "GET", origin = base) {
   const response = await fetch(base + "/api/" + path, {
-    method, headers: { "x-posely": "1", cookie, origin },
+    method, headers: { "x-posely": "1", cookie, origin,
+      "x-vercel-forwarded-for": path.startsWith("admin/builtins") ? "192.0.2.2" : "192.0.2.1" },
     body: body instanceof FormData ? body : JSON.stringify(body),
   });
   const raw = await response.text();
@@ -106,10 +141,24 @@ try {
   await call("admin/poses", 403, {});
   await call("admin/builtins", 403);
   await call("admin/builtins", 403, {});
+  await call("categories", 403, { action: "add" });
+  await call("admin/delete-pose", 403, { confirm: "delete" }, "DELETE");
   admin = true;
   await call("auth/login", 200, credentials);
   assert.ok(cookie.startsWith("posely-session="));
   assert.ok((await call("auth/session", 200)).user.admin);
+  const start = await call("categories", 200);
+  const change = (action, parent, name, id, expected = 200) =>
+    call("categories", expected, { version: directory.version, action, parent, name, id });
+  const next = await change("add", null, "Events");
+  assert.equal(next.groups.length, start.groups.length + 1);
+  const groupId = next.groups.at(-1).id;
+  await change("add", null, "events", null, 400);
+  await change("rename", null, "Concerts", groupId);
+  await change("add", groupId, "Dancing");
+  const child = directory.groups.at(-1).children.at(-1);
+  await change("rename", groupId, "Dance", child.id);
+  assert.equal(directory.groups.at(-1).children.at(-1).id, child.id);
   const form = new FormData();
   form.set("title", "Test");
   form.set("tip", "Look left");
@@ -126,6 +175,14 @@ try {
   await call("admin/poses/" + id, 200, { description: "bracelet" }, "PATCH");
   assert.equal((await call("poses", 200))[0].description, "bracelet");
   await call("images/" + id, 200);
+  await call("admin/poses/" + id, 400, { audience: "unknown" }, "PATCH");
+  const dynamic = groupId + "/" + child.id;
+  await call("admin/poses/" + id, 200, { audience: "Male", path: dynamic }, "PATCH");
+  assert.equal((await call("poses", 200))[0].audience, "Male");
+  await change("delete", groupId, "", child.id);
+  await change("delete", null, "", groupId);
+  assert.equal((await call("poses", 200))[0].id, id);
+  await call("admin/poses/" + id, 400, { path: dynamic }, "PATCH");
   await call("admin/poses/" + id, 400, { title: "Invalid" }, "PATCH");
   await call("admin/poses/" + id, 200, { published: false }, "PATCH");
   await call("images/" + id, 200);
@@ -134,6 +191,7 @@ try {
   form.set("version", "");
   form.set("state", "live");
   form.set("paths", "Solo/Men");
+  form.set("audience", "Both");
   await call("admin/builtins", 400, form);
   form.set("id", "easy-portrait");
   const changed = await call("admin/builtins", 200, form);
@@ -166,6 +224,20 @@ try {
   assert.deepEqual((await call("builtins", 200))[0].edit.guide, guide);
   await call("images/" + added.edit.photo_id + "-outline", 200);
   await call("images/" + added.edit.photo_id + "-cutout", 200);
+  assert.equal(added.edit.audience, "Both");
+  const purge = (id, version, expected = 200) =>
+    call("admin/delete-pose", expected, { id, version, confirm: "delete" }, "DELETE");
+  await call("admin/delete-pose", 400, { id }, "DELETE");
+  await purge(added.edit.id, "stale", 409);
+  await purge(added.edit.id, added.edit.version);
+  assert.ok(removed.includes(added.edit.photo_id + "-cutout.webp"));
+  assert.ok(removed.includes(added.edit.photo_id + "-outline.webp"));
+  await purge(id);
+  assert.ok(removed.includes(id + ".webp"));
+  await purge("easy-portrait", "");
+  assert.deepEqual(await call("builtins", 200), [{ id: "easy-portrait", edit: null }]);
+  form.set("id", "easy-portrait");
+  await call("admin/builtins", 410, form);
   await call("auth/logout", 200, {});
   assert.ok(revoked);
   assert.deepEqual(await call("poses", 200), []);

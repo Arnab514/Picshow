@@ -15,17 +15,16 @@ import {
   X,
 } from "lucide-react";
 import { buildCatalog, type PublicEdit } from "@/lib/builtins";
+import { defaults, labels, organize, type Directory } from "@/lib/categories";
 import { api } from "@/lib/api";
 import { type Upload, toPose } from "@/lib/catalog";
 import { saveFavorites, useFavorites } from "@/lib/favorites";
 import type { CameraPose } from "@/lib/pose-guide";
 import {
-  categories,
   matchesSearch,
   poses,
   poseTags,
   type Pose,
-  type PoseCategory,
   type PoseTag,
 } from "@/lib/poses";
 import {
@@ -35,20 +34,12 @@ import {
   webPhotoToPose,
 } from "@/lib/web-search";
 
-export type LibraryView = "Explore" | "All" | "Saved" | PoseCategory;
-
-const collections: [PoseCategory, string, string?][] = [
-  ["Couples", "selfie-1794068298746", "Selfies"],
-  ["Solo", "easy-portrait"],
-  ["Couples", "just-us"],
-  ["Travel", "goa-waterline"],
-  ["India", "jaipur-arch-drape"],
-  ["Groups", "friends-hill-jump"],
-  ["Lifestyle", "saree-sun-flare"],
-  ["Rides", "bike-lean-mountain-cafe"],
-  ["Occasions", "couple-riverside-wedding"],
-  ["Urban", "evening-jeans"],
-];
+export type LibraryView = string;
+const covers: Record<string, string> = {
+  Solo: "easy-portrait", Couples: "just-us", Travel: "goa-waterline", India: "jaipur-arch-drape",
+  Groups: "friends-hill-jump", Lifestyle: "saree-sun-flare", Rides: "bike-lean-mountain-cafe",
+  Occasions: "couple-riverside-wedding", Urban: "evening-jeans",
+};
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 700;
 
@@ -83,43 +74,54 @@ export function PoseLibrary({
   const [web, setWeb] = useState<WebResults | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  const [audience, setAudience] = useState("All");
+  const [groups, setGroups] = useState(defaults);
+  const [uploads, setUploads] = useState<Pose[]>([]);
   const [changes, setChanges] = useState<PublicEdit[]>();
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     let active = true;
-    const load = () => api<PublicEdit[]>("builtins").then(data => {
-      if (active) {
-        setChanges(data);
-        setUnavailable(false);
+    let version = 0;
+    async function load() {
+      const generation = ++version;
+      try {
+        const [edits, directory, uploads] = await Promise.all([
+          api<PublicEdit[]>("builtins"),
+          api<Directory>("categories"),
+          api<Upload[]>("poses").catch(() => null),
+        ]);
+        if (active && generation === version) {
+          setChanges(edits);
+          setGroups(directory.groups);
+          if (uploads) setUploads(uploads.map(toPose));
+          setUnavailable(!uploads);
+        }
+      } catch {
+        if (active) setUnavailable(true);
       }
-    }).catch(() => {
-      if (active) setUnavailable(true);
-    });
+    }
     void load();
     window.addEventListener("focus", load);
     return () => { active = false; window.removeEventListener("focus", load); };
   }, []);
-  const [uploads, setUploads] = useState<Pose[]>([]);
-  useEffect(() => {
-    let active = true;
-    api<Upload[]>("poses").then(rows => {
-      if (active) setUploads(rows.map(toPose));
-    }).catch(error => console.warn("Could not load published poses", error));
-    return () => { active = false; };
-  }, []);
-  const catalog = useMemo(() => changes ? buildCatalog(changes, uploads) : uploads, [changes, uploads]);
+  const catalog = useMemo(() => {
+    const names = labels(groups);
+    return (changes ? buildCatalog(changes, uploads) : uploads)
+      .map(pose => organize(pose, names))
+      .filter(pose => audience === "All" || pose.audience === audience || pose.audience === "Both");
+  }, [changes, uploads, groups, audience]);
   const favorites = useMemo(() => {
     const byId = new Map(catalog.map(p => [p.id, p]));
     return savedPoses.flatMap(pose => {
       const current = byId.get(pose.id);
       if (current) return [current];
       if (pose.id.startsWith("library-") || pose.id.startsWith("upload-") || poses.some(p => p.id === pose.id)) return [];
-      return [pose];
+      return audience === "All" ? [pose] : [];
     });
-  }, [savedPoses, catalog]);
+  }, [savedPoses, catalog, audience]);
   const query = search.trim();
   const searching = query.length > 0;
-  const searchesWeb = query.length >= 3;
+  const searchesWeb = audience === "All" && query.length >= 3;
   const webResults = web?.query === query ? web : null;
 
   const shown = useMemo<CameraPose[]>(() => {
@@ -288,8 +290,14 @@ export function PoseLibrary({
   };
 
   const exploring = view === "Explore" && !searching;
-  const subcategories = categories.find(category => category.name === view)
-    ?.subcategories.filter(name => catalog.some(pose => pose.paths.some(
+  const current = groups.find(group => group.id === view);
+  const selfie = groups.find(group => group.id === "Couples")?.children.find(child => child.id === "Selfies");
+  const collections = [
+    ...(selfie ? [{ id: "Couples", name: selfie.name === "Selfies" ? "Couple selfies" : selfie.name,
+      section: selfie.id, cover: "selfie-1794068298746" }] : []),
+    ...groups.map(c => ({ id: c.id, name: c.name, section: undefined, cover: covers[c.id] })),
+  ];
+  const subcategories = current?.children.filter(({ id: name }) => catalog.some(pose => pose.paths.some(
       path => path.category === view && path.subcategory === name
     ))) ?? [];
   const styles = poseTags.filter(style => catalog.some(pose =>
@@ -306,7 +314,7 @@ export function PoseLibrary({
           Explore the <em>pose library.</em>
         </h2>
         <p>{unavailable ? "Library changes unavailable. Refresh to retry." : !changes ?
-          "Loading the library..." : "Pick a collection or search " + catalog.length + " poses and the web."}</p>
+          "Loading the library..." : "Pick a collection or search " + catalog.length + " poses."}</p>
       </div>
 
       <div className="lib-search-row">
@@ -359,6 +367,16 @@ export function PoseLibrary({
         />
       </div>
 
+      <div className="lib-chips audience-filter" role="group" aria-label="Filter poses by audience">
+        {["All", "Male", "Female"].map(option => (
+          <button key={option} aria-pressed={audience === option} onClick={() => {
+            setAudience(option);
+            setLimit(PAGE_SIZE);
+            setTag(null);
+            setSubcategory(null);
+          }}>{option}</button>
+        ))}
+      </div>
       {!searching && (
         <div className="collection-bar">
           {exploring ? <h3>Collections</h3> : (
@@ -374,15 +392,14 @@ export function PoseLibrary({
       )}
       {exploring ? (
         <div className="collections">
-          {collections.map(([name, cover, section]) => {
+          {collections.map(({ id: name, name: title, cover, section }) => {
             const items = catalog.filter(pose => pose.paths.some(path =>
               path.category === name && (!section || path.subcategory === section)
             ));
-            const title = section ? "Couple selfies" : name;
             const photo = items.find(pose => pose.id === cover) ?? items[0];
             if (!photo) return null;
             return (
-              <button key={title} className="collection" onClick={() => changeView(name, section)}>
+              <button key={name + "/" + (section ?? "")} className="collection" onClick={() => changeView(name, section)}>
                 <img src={photo.thumb} loading="lazy" alt="" />
                 <ArrowUpRight size={32} />
                 <strong>{title}</strong>
@@ -395,7 +412,7 @@ export function PoseLibrary({
         <>
         {!searching && (
           <div className="lib-filters">
-            <h3 className="lib-group">{view === "All" ? "All poses" : view} <span>{shown.length} poses</span></h3>
+            <h3 className="lib-group">{view === "All" ? "All poses" : current?.name ?? "Saved"} <span>{shown.length} poses</span></h3>
           {subcategories.length > 0 && (
             <div aria-label={`${view} places and styles`} className="lib-chips is-sub" role="group">
               <button
@@ -405,7 +422,7 @@ export function PoseLibrary({
               >
                 Everything
               </button>
-              {subcategories.map((name) => (
+              {subcategories.map(({ id: name, name: label }) => (
                 <button
                   aria-pressed={subcategory === name}
                   key={name}
@@ -416,7 +433,7 @@ export function PoseLibrary({
                   }}
                   type="button"
                 >
-                  {name}
+                  {label}
                 </button>
               ))}
             </div>
@@ -469,7 +486,10 @@ export function PoseLibrary({
         </div>
       )}
 
-      {searching && (
+      {searching && audience !== "All" && (
+        <p className="lib-note">{!shown.length && "No matching poses. "}Choose All to include web results.</p>
+      )}
+      {searching && audience === "All" && (
         <div aria-busy={searchesWeb && !webResults}>
           <div className="lib-group">
             <h3>From the web</h3>

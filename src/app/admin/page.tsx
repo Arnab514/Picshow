@@ -7,7 +7,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AuthModal } from "@/components/auth-modal";
 import { api, logout, useAccount } from "@/lib/api";
 import { toPose, type Upload } from "@/lib/catalog";
-import { categories, poseTags } from "@/lib/poses";
+import { AudienceField, PathField, Categories, deletePose } from "./management";
+import { labels, type Directory } from "@/lib/categories";
+import { poseTags } from "@/lib/poses";
 import { optimize } from "@/lib/optimize";
 import { Builtins } from "./builtins";
 import "./admin.css";
@@ -40,7 +42,10 @@ export default function Admin() {
 }
 
 function Editor() {
-  const [builtins, setBuiltins] = useState(true);
+  const [tab, setTab] = useState("Built-in poses");
+  const [directory, setDirectory] = useState<Directory>();
+  const [pending, setPending] = useState(false);
+  const [cleanup, setCleanup] = useState("");
   const [rows, setRows] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -48,6 +53,9 @@ function Editor() {
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => {
     let active = true;
+    api<Directory>("categories").then(result => {
+      if (active) setDirectory(result);
+    }).catch(reason => { if (active) setMessage(reason.message); });
     api<Upload[]>("admin/poses").then(data => {
       if (active) setRows(data);
     }).catch(() => setMessage("Cannot load uploads. Check the connection and library migration."));
@@ -77,7 +85,7 @@ function Editor() {
       setRows(previous => [row, ...previous]);
       form.reset();
       setPreview("");
-      setMessage("Published to " + row.path.replace("/", " · "));
+      setMessage("Published to " + (names.get(row.path) ?? "Uncategorized"));
     });
   }
 
@@ -89,14 +97,18 @@ function Editor() {
     });
   }
 
+  if (!directory) return <p role="status">{message || "Loading categories..."}</p>;
+  const names = labels(directory.groups);
   return (
     <>
       <nav className="admin-tabs" aria-label="Library source">
-        <button aria-pressed={builtins} onClick={() => setBuiltins(true)}>Built-in poses</button>
-        <button aria-pressed={!builtins} onClick={() => setBuiltins(false)}>Uploads</button>
+        {["Built-in poses", "Uploads", "Categories"].map(name =>
+          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
       </nav>
-      {builtins && <Builtins />}
-      <div hidden={builtins}>
+      {pending && <p role="alert">Pose removed. File cleanup is pending. Retry below.</p>}
+      {tab === "Categories" && <Categories directory={directory} onChange={setDirectory} />}
+      {tab === "Built-in poses" && <Builtins groups={directory.groups} onPending={() => setPending(true)} />}
+      <div hidden={tab !== "Uploads"}>
       <form onSubmit={publish}>
         <fieldset disabled={busy}>
           <h2>New pose</h2>
@@ -112,17 +124,8 @@ function Editor() {
           <label>Search description
             <textarea name="description" maxLength={500} placeholder="e.g. passport, formal suit, white background" />
           </label>
-          <label>Collection and style
-            <select name="path" defaultValue="Couples/Selfies">
-              {categories.map(category => (
-                <optgroup label={category.name} key={category.name}>
-                  {category.subcategories.map(name => (
-                    <option key={name} value={category.name + "/" + name}>{category.name} · {name}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+          <PathField groups={directory.groups} key={directory.version} />
+          <AudienceField />
           <div>{poseTags.map(tag => (
             <label key={tag}><input type="checkbox" name="tags" value={tag} /> {tag}</label>
           ))}</div>
@@ -136,22 +139,42 @@ function Editor() {
       {rows.map(row => (
         <article key={row.id}>
           <img loading="lazy" src={toPose(row).thumb} alt="" />
-          <div><strong>{row.title}</strong><p>{row.path.replace("/", " · ")} · {row.published ? "Live" : "Hidden"}</p></div>
+          <div><strong>{row.title}</strong><p>{(names.get(row.path) ?? "Uncategorized")} · {row.published ? "Live" : "Hidden"}</p></div>
           <button disabled={busy} onClick={() => update(row, { featured: !row.featured })}>{row.featured ? "Unfeature" : "Feature"}</button>
           <button disabled={busy} onClick={() => update(row, { published: !row.published })}>{row.published ? "Hide" : "Publish"}</button>
+          <button className="danger" disabled={busy} onClick={() => run(async () => {
+            const deleted = await deletePose(row.id, row.title);
+            if (!deleted) return;
+            if (deleted.pending) setPending(true);
+            setRows(current => current.filter(r => r.id !== row.id));
+            setMessage("Removed " + row.title);
+          })}>Delete permanently</button>
           <details className="upload-keywords">
-            <summary>Edit search description</summary>
+            <summary>Edit category, audience and keywords</summary>
             <form onSubmit={event => {
               event.preventDefault();
-              update(row, { description: String(new FormData(event.currentTarget).get("description")).trim() });
+              const data = new FormData(event.currentTarget);
+              const path = String(data.get("path"));
+              update(row, {
+                description: String(data.get("description")).trim(),
+                audience: data.get("audience") as Upload["audience"],
+                ...(path ? { path } : {}),
+              });
             }}>
+              <PathField key={directory.version} groups={directory.groups} value={row.path} />
+              <AudienceField value={row.audience} />
               <textarea aria-label="Search description" name="description" defaultValue={row.description} maxLength={500} />
-              <button disabled={busy}>Save keywords</button>
+              <button disabled={busy}>Save changes</button>
             </form>
           </details>
         </article>
       ))}
       </div>
+      <p><button disabled={busy} onClick={() => run(async () => {
+        const result = await api<{ pending: boolean }>("admin/delete-pose", "DELETE", { confirm: "delete", retry: true });
+        setPending(result.pending);
+        setCleanup(result.pending ? "File cleanup is pending." : "No files pending.");
+      })}>Retry pending file cleanup</button> {cleanup}</p>
     </>
   );
 }

@@ -1,7 +1,4 @@
-import { categories, makePose, poses, type Pose, type PosePathKey, type PoseTag } from "./poses";
-
-export const pathOptions = categories.flatMap(c =>
-  c.subcategories.map(s => c.name + "/" + s as PosePathKey));
+import { makePose, poses, type Pose, type PoseTag } from "./poses";
 
 export type Geometry = { ratio: number; box: { x: number; y: number; w: number; h: number } };
 
@@ -11,13 +8,14 @@ export type Details = {
   title: string;
   tip: string;
   description: string;
-  paths: PosePathKey[];
+  paths: string[];
+  audience?: import("./categories").Audience;
   tags: PoseTag[];
   featured: boolean;
   photo_id: string | null;
 };
 export type Edit = Details & {
-  state: "live" | "hidden" | "trash";
+  state: "live" | "hidden" | "trash" | "deleted";
   version: string;
 };
 export type PublicEdit = { id: string; edit: Details | null };
@@ -25,7 +23,7 @@ export type PublicEdit = { id: string; edit: Details | null };
 export function original(pose: Pose): Edit {
   return {
     id: pose.id, title: pose.title, tip: pose.tip, description: pose.description,
-    paths: pose.paths.map(p => p.category + "/" + p.subcategory as PosePathKey),
+    paths: pose.paths.map(p => p.category + "/" + p.subcategory),
     tags: pose.tags, featured: false, photo_id: null, state: "live", version: "",
   };
 }

@@ -444,3 +444,8 @@
   .collection-bar h3 { font-size: 20px; }
   .collection-bar button { font-size: 12px; padding: 10px 8px; gap: 4px; }
 }
+
+.lib-chips.audience-filter { margin: 18px 0 0; padding: 4px; width: fit-content; gap: 2px; border-radius: 32px; background: var(--paper-deep); }
+.lib-chips.audience-filter button { min-height: 40px; min-width: 78px; justify-content: center; border-color: transparent; }
+.lib-chips.audience-filter button[aria-pressed=false] { background: transparent; }
+.collection strong { overflow-wrap: anywhere; }

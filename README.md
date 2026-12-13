@@ -45,6 +45,15 @@ Run [guided-poses.sql](./supabase/guided-poses.sql) after [builtins.sql](./supab
 - **Built-in poses > Add pose with camera guide** creates an additional library entry. Choose a clear photo, review the cutout and outline, enter a title and posing tip, and select one or more collections. Save as Live to publish or Hidden to review later.
 - The admin browser generates the guide with MediaPipe. If no person is detected, choose a clearer photo. The server stores all three images in the private storage bucket. The database stores their placement and search details. Visitors open the saved guide directly. Original bundled images stay unchanged.
 
+## Library management
+
+Run [library-management.sql](./supabase/library-management.sql) in the Supabase SQL Editor after [guided-poses.sql](./supabase/guided-poses.sql), then deploy the updated app. It preserves existing assignments. No additional keys are required.
+
+- **Admin > Categories** lets you add, rename, reorder and delete categories and subcategories. New categories have a General subcategory. Assign a live pose to make a collection visible. Removing a category leaves its poses in All poses and any remaining collections. Use the Uncategorized filter in Built-in poses or edit an upload to reassign it.
+- **Pose for** is available when creating or editing a pose. Auto uses the original Solo / Men and Solo / Women assignments. Male and Female target one filter. Both appears under either filter. Unspecified appears only under All. Web results and unclassified saved web photos are available under All.
+- **Delete permanently** is available on each upload and in the built-in editor, including Trash. Confirm only if you intend to remove the pose permanently. For uploaded and guided poses, the database row and associated Storage files are removed. For bundled poses, a permanent suppression record prevents the original from reappearing. Source files, third-party originals and previously downloaded copies are unaffected. Use Trash instead for a reversible removal.
+- If a Storage request fails, select **Retry pending file cleanup** in admin. This retries only files already queued for deletion. Refresh the public library after making changes.
+
 ## Camera
 
 - The guide can be an outline, the person only, or the full photo, each with its own visibility.

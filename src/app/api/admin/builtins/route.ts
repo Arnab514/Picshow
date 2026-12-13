@@ -1,6 +1,8 @@
 import { adminClient, failure, guard, json } from "@/lib/supabase";
 import { bucket, validId } from "@/lib/uploads";
-import { pathOptions, type Edit, type Geometry } from "@/lib/builtins";
+import { readDirectory } from "@/lib/directory-server";
+import { labels, audiences, type Audience } from "@/lib/categories";
+import { type Edit, type Geometry } from "@/lib/builtins";
 import { poses, poseTags } from "@/lib/poses";
 import { validatePhoto } from "@/lib/validate-photo";
 
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
   const found = creating ? { data: null, error: null } : await table.select("*").eq("id", id).maybeSingle();
   if (found.error) return failure(setup, 503);
   const old: Edit | null = found.data;
+  if (old?.state === "deleted") return failure("Permanently deleted.", 410);
   if (!creating && custom && !old) return failure("Pose not found.", 404);
   if ((old?.version ?? "") !== form.get("version")) return failure(conflict, 409);
   const storage = client.storage.from(bucket);
@@ -69,7 +72,11 @@ export async function POST(request: Request) {
   const tip = String(form.get("tip") ?? "").trim();
   const description = String(form.get("description") ?? "").trim();
   const state = form.get("state");
-  const paths = strings(form, "paths", pathOptions);
+  const directory = await readDirectory(client);
+  if (!directory) return failure("Check library-management.sql.", 503);
+  const paths = strings(form, "paths", [...labels(directory.groups).keys()]);
+  const audience = (form.get("audience") ?? "Auto") as Audience;
+  if (!audiences.includes(audience)) return failure("Invalid audience.");
   const tags = strings(form, "tags", poseTags);
   if (!title || title.length > 100 || !tip || tip.length > 400 || description.length > 500 ||
       !paths?.length || !tags || (state !== "live" && state !== "hidden" && state !== "trash"))
@@ -105,7 +112,7 @@ export async function POST(request: Request) {
     }
   }
   const edit: Edit = {
-    id, title, tip, description, paths, tags, state, photo_id, guide,
+    id, title, tip, description, paths, tags, state, photo_id, guide, audience,
     featured: form.has("featured"), version: crypto.randomUUID(),
   };
   const result = old

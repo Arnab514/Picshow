@@ -98,7 +98,8 @@ export type PoseData = {
 };
 
 export type Pose = CameraPose & {
-  paths: { category: PoseCategory; subcategory: string }[];
+  audience?: import("./categories").Audience;
+  paths: { category: string; subcategory: string }[];
   description: string;
   tags: PoseTag[];
   searchText: string;
@@ -846,14 +847,22 @@ function mix(list: PoseData[]) {
     .map(({ data }) => data);
 }
 
-export function makePose(data: PoseData, imageUrl?: string): Pose {
+export function searchIndex(data: { title: string; description: string; tags: PoseTag[] }, names: string[]) {
+  return " " + normalize([
+    data.title, data.description, ...data.tags, ...names,
+    ...names.map(name => SYNONYMS[name] ?? ""),
+  ].join(" "));
+}
+
+export function makePose(data: Omit<PoseData, "paths"> & { paths: string[]; audience?: import("./categories").Audience }, imageUrl?: string): Pose {
   const paths = data.paths.map((path) => {
-    const [category, subcategory] = path.split("/") as [PoseCategory, string];
+    const [category, subcategory] = path.split("/");
     return { category, subcategory };
   });
   const names = paths.flatMap(({ category, subcategory }) => [category, subcategory]);
   return {
     id: data.id,
+    audience: data.audience,
     title: data.title,
     description: data.description,
     tip: data.tip,
@@ -862,15 +871,7 @@ export function makePose(data: PoseData, imageUrl?: string): Pose {
     image: imageUrl ?? photoUrl(data.photo, "w=1100"),
     thumb: imageUrl ?? photoUrl(data.photo, "w=480&h=580&fit=crop&crop=faces,entropy"),
     guide: readGuide(data.id),
-    searchText: ` ${normalize(
-      [
-        data.title,
-        data.description,
-        ...data.tags,
-        ...names,
-        ...names.map((name) => SYNONYMS[name] ?? ""),
-      ].join(" "),
-    )}`,
+    searchText: searchIndex(data, names),
   };
 }
 

@@ -5,11 +5,13 @@ import { api } from "@/lib/api";
 import { applyEdit, original, type Edit } from "@/lib/builtins";
 import type { PoseGuide } from "@/lib/pose-guide";
 import { optimize } from "@/lib/optimize";
-import { categories, matchesSearch, poses, poseTags } from "@/lib/poses";
+import { AudienceField, deletePose } from "./management";
+import { labels, organize, type Group } from "@/lib/categories";
+import { matchesSearch, poses, poseTags } from "@/lib/poses";
 
 type Result = { edit: Edit | null; warning: string };
 
-export function Builtins() {
+export function Builtins({ groups, onPending }: { groups: Group[]; onPending: () => void }) {
   const [rows, setRows] = useState<Edit[]>();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -66,13 +68,16 @@ export function Builtins() {
 
   const edits = new Map(rows?.map(row => [row.id, row]));
   const additions = (rows ?? []).filter(row => row.id.startsWith("library-"));
+  const names = labels(groups);
   const items = [...additions.map(details => ({ details, pose: applyEdit(undefined, details) })),
     ...poses.map(source => {
     const row = edits.get(source.id);
     return { details: row ?? original(source), pose: row ? applyEdit(source, row) : source };
-  })].filter(({ details: d, pose }) =>
+  })].filter(item => item.details.state !== "deleted")
+    .map(item => ({ ...item, pose: organize(item.pose, names) }))
+    .filter(({ details: d, pose }) =>
     (filter === "all" ? d.state !== "trash" : filter === "edited" ? d.version && d.state !== "trash" : d.state === filter) &&
-    (!category || pose.paths.some(p => p.category === category)) &&
+    (!category || (category === "unassigned" ? !pose.paths.length : pose.paths.some(p => p.category === category))) &&
     (!query.trim() || matchesSearch(pose, query) || pose.id.includes(query.toLowerCase()))
   );
   const source = poses.find(p => p.id === selected?.id);
@@ -87,6 +92,23 @@ export function Builtins() {
     if (!selected || busy) return;
     const data = new FormData(event.currentTarget);
     const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    if (action === "delete") {
+      setBusy(true);
+      try {
+        const result = await deletePose(selected.id, selected.title, selected.version);
+        if (!result) return;
+        if (result.pending) onPending();
+        setRows(previous => {
+          const rest = (previous ?? []).filter(row => row.id !== selected.id);
+          return source ? [...rest, { ...selected, state: "deleted" as const }] : rest;
+        });
+        dialog.current?.close();
+        setMessage("Removed " + selected.title);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Delete failed.");
+      } finally { setBusy(false); }
+      return;
+    }
     if (action === "reset") {
       if (!confirm("Discard all edits and publish the original photo and details?")) return;
       data.set("reset", "yes");
@@ -134,7 +156,8 @@ export function Builtins() {
           value={query} onChange={e => setQuery(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>
           <option value="">All categories</option>
-          {categories.map(c => <option key={c.name}>{c.name}</option>)}
+          <option value="unassigned">Uncategorized</option>
+          {groups.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select aria-label="Visibility" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="all">All except trash</option>
@@ -145,7 +168,7 @@ export function Builtins() {
         </select>
       </div>
       <p role="status">{message || (rows ? "Select a photo to edit it." : "Loading changes...")}</p>
-      <p>{items.length} of {poses.length + additions.length} built-in poses</p>
+      <p>{items.length} of {poses.length + additions.length - (rows?.filter(r => r.state === "deleted").length ?? 0)} built-in poses</p>
       <div className="builtin-grid">
         {items.map(({ details, pose }) => (
           <button key={pose.id} disabled={!rows} onClick={() => {
@@ -185,14 +208,15 @@ export function Builtins() {
               <label>Title<input name="title" required maxLength={100} defaultValue={selected.title} /></label>
               <label>Camera tip<textarea name="tip" required maxLength={400} defaultValue={selected.tip} /></label>
               <label>Search description<textarea name="description" maxLength={500} defaultValue={selected.description} /></label>
+              <AudienceField value={selected.audience} />
               <details open={creating || undefined}>
                 <summary>Collections and styles (choose at least one)</summary>
-                {categories.map(c => <section key={c.name}>
+                {groups.map(c => <section key={c.id}>
                   <strong>{c.name}</strong>
-                  <div>{c.subcategories.map(s => {
-                    const path = c.name + "/" + s;
+                  <div>{c.children.map(s => {
+                    const path = c.id + "/" + s.id;
                     return <label key={path}><input type="checkbox" name="paths" value={path}
-                      defaultChecked={selected.paths.some(p => p === path)} /> {s}</label>;
+                      defaultChecked={selected.paths.some(p => p === path)} /> {s.name}</label>;
                   })}</div>
                 </section>)}
               </details>
@@ -211,6 +235,7 @@ export function Builtins() {
               </footer>
               {source && selected.version && <button type="submit" value="reset" formNoValidate>Reset and publish original</button>}
               {!creating && selected.state !== "trash" && <button type="submit" value="trash">Move to trash</button>}
+              {!creating && <button className="danger" type="submit" value="delete" formNoValidate>Delete permanently</button>}
             </fieldset>
           </form>
         )}
