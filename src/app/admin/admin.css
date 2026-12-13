@@ -36,3 +36,26 @@
 .admin article div { flex: 1; overflow-wrap: anywhere; }
 .admin article img { width: 68px; height: 84px; object-fit: cover; border-radius: 10px; }
 .admin [role=status] { min-height: 24px; color: #964a37; }
+
+.admin-tabs, .builtin-tools, .builtin-grid { display: grid; gap: 12px; }
+.admin-tabs { grid-template-columns: 1fr 1fr; margin: 24px 0; padding: 5px; border-radius: 30px; background: var(--paper-deep); }
+.admin-tabs button { border-radius: 24px; padding: 12px; }
+.admin-tabs [aria-pressed=true] { background: var(--green); color: white; }
+.admin button, .builtins summary { cursor: pointer; }
+.builtin-tools { grid-template-columns: 1fr 1fr; }
+.builtin-tools input { grid-column: 1 / -1; }
+.builtin-grid { grid-template-columns: repeat(auto-fill, minmax(min(145px, 45%), 1fr)); }
+.builtin-grid button { text-align: left; background: var(--white); border-radius: 16px; overflow: hidden; padding-bottom: 12px; align-self: start; }
+.builtin-grid button:hover { outline: 2px solid var(--green); }
+.builtin-grid img { width: 100%; aspect-ratio: 4/5; object-fit: cover; }
+.builtin-grid strong, .builtin-grid small { display: block; margin: 8px 10px 0; }
+.builtin-grid small { text-transform: capitalize; color: #796350; }
+.builtins dialog { margin: auto; max-height: 92dvh; width: min(540px, 96vw); color: var(--green); border-radius: 20px; background: var(--white); overscroll-behavior: contain; }
+.builtins dialog::backdrop { background: #142319aa; }
+.builtins fieldset { display: flex; flex-direction: column; padding-bottom: 0; }
+.builtins details section { margin: 16px 0; }
+.builtins details div { margin-top: 8px; }
+.builtins footer { position: sticky; bottom: 0; background: var(--white); padding: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; order: 1; border-top: 1px solid var(--line); }
+.builtins footer p { width: 100%; color: #9f3029; }
+.builtins fieldset button:not([value=save]) { background: var(--paper-deep); color: var(--green); }
+.builtins fieldset button[value=trash] { color: #9f3029; }

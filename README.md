@@ -24,9 +24,18 @@ where id = 'YOUR-ADMIN-UUID'::uuid;
 3. Restart the dev server after setting the environment variables. Sign out and back in to refresh the role. Open [Manage library](/admin) from the site footer.
 4. Choose an image you can publish, add a title and a camera tip, and select a collection and tags. **Couples / Selfies** also populates the Couple selfies card. Refresh the homepage to see changes.
 
-Featuring moves an upload ahead of other results. Hiding removes it from browsing and search. After the private image migration, only admins can fetch hidden photos. Previously downloaded copies or cached public URLs may remain available. Built-in poses are maintained in source. To revoke access set the flag to false and refresh sessions. Existing tokens can retain access until expiry.
+Featuring moves an upload ahead of other results. Hiding removes it from browsing and search. After the private image migration, only admins can fetch hidden photos. Previously downloaded copies or cached public URLs may remain available. Built-in poses use the dashboard described below. To revoke access set the flag to false and refresh sessions. Existing tokens can retain access until expiry.
 
 The six built-in selfie references are on Unsplash. [Cheek to cheek](https://unsplash.com/photos/man-and-woman-taking-selfie-nEcgKHzBvGo), [Side by side](https://unsplash.com/photos/a-smiling-couple-wearing-glasses-outdoors-qJZNZdEwuXw), [A kiss on the cheek](https://unsplash.com/photos/couple-taking-a-selfie-with-a-kiss-bEDYZkDWbv0), [The wide-angle laugh](https://unsplash.com/photos/couple-taking-a-selfie-in-a-park-during-autumn-rZovcwT-9GM), [Over my shoulder](https://unsplash.com/photos/a-couple-takes-a-selfie-outdoors-XF6vZydSD7g), [Sunday morning](https://unsplash.com/photos/a-happy-couple-takes-a-selfie-in-bed-h0woDwdKvRA).
+
+## Managing the 165 built-in poses
+
+Run [builtins.sql](./supabase/builtins.sql) once after the existing library and private image migrations. Deploy the updated app. No bulk import or new key is needed. The first tab in /admin shows the original catalog with any saved changes applied.
+
+- Search for a pose or filter by category and visibility. Select its thumbnail to edit its title, tip, description, tags, collections or photo.
+- Choose Hidden to unlist a pose. Move to trash removes it from the library and keeps an editable copy. Filter by Trash, select a pose and choose Live or Hidden before restoring.
+- Use original photo keeps text edits. Reset and publish original removes the override, including a replacement image, and restores the shipped entry.
+- The original Unsplash files and bundled guides stay intact. Replacement images use the private pose-library bucket. Only live replacements are served to visitors. After saving, refresh the homepage to load changes.
 
 ## Camera
 

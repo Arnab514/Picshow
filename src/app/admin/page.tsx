@@ -8,6 +8,8 @@ import { AuthModal } from "@/components/auth-modal";
 import { api, logout, useAccount } from "@/lib/api";
 import { toPose, type Upload } from "@/lib/catalog";
 import { categories, poseTags } from "@/lib/poses";
+import { optimize } from "@/lib/optimize";
+import { Builtins } from "./builtins";
 import "./admin.css";
 
 export default function Admin() {
@@ -37,23 +39,8 @@ export default function Admin() {
   );
 }
 
-async function optimize(file: File) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 15 * 1024 ** 2)
-    throw new Error("Choose a JPG, PNG or WebP up to 15 MB.");
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 1440 / Math.max(image.width, image.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
-    if (blob?.type === "image/webp") resolve(blob);
-    else reject(new Error("This browser could not convert the image to WebP."));
-  }, "image/webp", 0.85));
-}
-
 function Editor() {
+  const [builtins, setBuiltins] = useState(true);
   const [rows, setRows] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -103,6 +90,12 @@ function Editor() {
 
   return (
     <>
+      <nav className="admin-tabs" aria-label="Library source">
+        <button aria-pressed={builtins} onClick={() => setBuiltins(true)}>Built-in poses</button>
+        <button aria-pressed={!builtins} onClick={() => setBuiltins(false)}>Uploads</button>
+      </nav>
+      {builtins && <Builtins />}
+      <div hidden={builtins}>
       <form onSubmit={publish}>
         <fieldset disabled={busy}>
           <h2>New pose</h2>
@@ -144,6 +137,7 @@ function Editor() {
           <button disabled={busy} onClick={() => update(row, { published: !row.published })}>{row.published ? "Hide" : "Publish"}</button>
         </article>
       ))}
+      </div>
     </>
   );
 }

@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   X,
 } from "lucide-react";
+import { buildCatalog, type PublicEdit } from "@/lib/builtins";
 import { api } from "@/lib/api";
 import { type Upload, toPose } from "@/lib/catalog";
 import { saveFavorites, useFavorites } from "@/lib/favorites";
@@ -72,7 +73,7 @@ export function PoseLibrary({
   onOpen,
   onMessage,
 }: PoseLibraryProps) {
-  const favorites = useFavorites();
+  const savedPoses = useFavorites();
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -82,6 +83,22 @@ export function PoseLibrary({
   const [web, setWeb] = useState<WebResults | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  const [changes, setChanges] = useState<PublicEdit[]>();
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const load = () => api<PublicEdit[]>("builtins").then(data => {
+      if (active) {
+        setChanges(data);
+        setUnavailable(false);
+      }
+    }).catch(() => {
+      if (active) setUnavailable(true);
+    });
+    void load();
+    window.addEventListener("focus", load);
+    return () => { active = false; window.removeEventListener("focus", load); };
+  }, []);
   const [uploads, setUploads] = useState<Pose[]>([]);
   useEffect(() => {
     let active = true;
@@ -90,7 +107,16 @@ export function PoseLibrary({
     }).catch(error => console.warn("Could not load published poses", error));
     return () => { active = false; };
   }, []);
-  const catalog = useMemo(() => [...uploads, ...poses], [uploads]);
+  const catalog = useMemo(() => changes ? buildCatalog(changes, uploads) : uploads, [changes, uploads]);
+  const favorites = useMemo(() => {
+    const byId = new Map(catalog.map(p => [p.id, p]));
+    return savedPoses.flatMap(pose => {
+      const current = byId.get(pose.id);
+      if (current) return [current];
+      if (pose.id.startsWith("upload-") || poses.some(p => p.id === pose.id)) return [];
+      return [pose];
+    });
+  }, [savedPoses, catalog]);
   const query = search.trim();
   const searching = query.length > 0;
   const searchesWeb = query.length >= 3;
@@ -203,8 +229,8 @@ export function PoseLibrary({
     try {
       saveFavorites(
         saved
-          ? favorites.filter(({ id }) => id !== pose.id)
-          : [...favorites, pose],
+          ? savedPoses.filter(({ id }) => id !== pose.id)
+          : [...savedPoses, pose],
       );
     } catch (error) {
       console.error("Could not save your Posely favourites:", error);
@@ -279,7 +305,8 @@ export function PoseLibrary({
         <h2>
           Explore the <em>pose library.</em>
         </h2>
-        <p>Pick a collection or search {catalog.length} poses and the web.</p>
+        <p>{unavailable ? "Library changes unavailable. Refresh to retry." : !changes ?
+          "Loading the library..." : "Pick a collection or search " + catalog.length + " poses and the web."}</p>
       </div>
 
       <div className="lib-search-row">

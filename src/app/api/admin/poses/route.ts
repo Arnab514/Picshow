@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import { validatePhoto } from "@/lib/validate-photo";
 import { adminClient, failure, guard, json } from "@/lib/supabase";
 import { bucket, fetchUploads } from "@/lib/uploads";
 import { categories, poseTags, type PoseTag } from "@/lib/poses";
@@ -30,18 +30,8 @@ export async function POST(request: Request) {
       !categories.some(c => c.subcategories.some(s => path === c.name + "/" + s)) ||
       tags.length > poseTags.length || !tags.every(t => poseTags.includes(t as PoseTag)))
     return failure("Check the pose details.");
-  if (!(photo instanceof File) || photo.type !== "image/webp") return failure("Expected WebP.");
-  let bytes: Buffer;
-  try {
-    const image = sharp(await photo.arrayBuffer(), { limitInputPixels: 1440 ** 2 });
-    const info = await image.metadata();
-    if (info.format !== "webp" || info.width > 1440 || info.height > 1440 || (info.pages ?? 1) > 1)
-      return failure("Invalid image dimensions or format.");
-    bytes = await image.webp({ quality: 90 }).toBuffer();
-  } catch {
-    return failure("Cannot decode the image.");
-  }
-
+  const bytes = await validatePhoto(photo);
+  if (bytes instanceof Response) return bytes;
   const row = { id: crypto.randomUUID(), title, tip, path, tags,
     featured: form.has("featured"), published: true };
   const storage = client.storage.from(bucket);

@@ -11,6 +11,7 @@ const env = {
   SUPABASE_ANON_KEY: "sb_publishable_check_bundle_7615",
   SESSION_SECRET: "test-only-12345678901234567890123456789",
 };
+let builtin;
 let admin = false, row, image, revoked = false;
 const mock = createServer(async (req, res) => {
   const chunks = [];
@@ -32,6 +33,21 @@ const mock = createServer(async (req, res) => {
   if (path === "/auth/v1/logout" && loggedIn) {
     revoked = true;
     return send({});
+  }
+  if (path === "/rest/v1/builtin_catalog") {
+    assert.ok(!loggedIn);
+    return send(builtin ? [{ id: builtin.id, edit: builtin.state === "live" ? builtin : null }] : []);
+  }
+  if (path === "/rest/v1/builtin_edits") {
+    assert.ok(loggedIn && admin);
+    if (req.method === "GET") return send(builtin ? [builtin] : []);
+    if (req.method !== "POST") assert.equal(url.searchParams.get("version"), "eq." + builtin.version);
+    if (req.method === "DELETE") {
+      builtin = undefined;
+      return send([{ id: "easy-portrait" }]);
+    }
+    builtin = JSON.parse(body);
+    return send([{ id: builtin.id }]);
   }
   if (path === "/rest/v1/pose_uploads") {
     if (req.method === "GET") return send(row && (loggedIn || row.published) ? [row] : []);
@@ -88,6 +104,8 @@ try {
   assert.equal((await call("auth/session", 200)).user.admin, false);
   assert.notEqual(cookie, initialCookie);
   await call("admin/poses", 403, {});
+  await call("admin/builtins", 403);
+  await call("admin/builtins", 403, {});
   admin = true;
   await call("auth/login", 200, credentials);
   assert.ok(cookie.startsWith("posely-session="));
@@ -106,6 +124,29 @@ try {
   await call("admin/poses/" + id, 400, { title: "Invalid" }, "PATCH");
   await call("admin/poses/" + id, 200, { published: false }, "PATCH");
   await call("images/" + id, 200);
+  assert.deepEqual(await call("admin/builtins", 200), []);
+  form.set("id", "missing");
+  form.set("version", "");
+  form.set("state", "live");
+  form.set("paths", "Solo/Men");
+  await call("admin/builtins", 400, form);
+  form.set("id", "easy-portrait");
+  const changed = await call("admin/builtins", 200, form);
+  assert.ok(changed.edit.photo_id);
+  assert.equal((await call("builtins", 200))[0].edit.title, "Test");
+  await call("admin/builtins", 409, form);
+  form.delete("photo");
+  for (const state of ["hidden", "trash", "live"]) {
+    form.set("version", builtin.version);
+    form.set("state", state);
+    const saved = await call("admin/builtins", 200, form);
+    assert.equal(saved.edit.photo_id, changed.edit.photo_id);
+    assert.equal((await call("builtins", 200))[0].edit === null, state !== "live");
+  }
+  form.set("version", builtin.version);
+  form.set("reset", "yes");
+  assert.equal((await call("admin/builtins", 200, form)).edit, null);
+  assert.deepEqual(await call("builtins", 200), []);
   await call("auth/logout", 200, {});
   assert.ok(revoked);
   assert.deepEqual(await call("poses", 200), []);
