@@ -1,0 +1,722 @@
+.cam {
+  --cam-turn: 0deg;
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  background: #101411;
+  color: #fffefa;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cam.is-turned {
+  --cam-turn: 90deg;
+}
+
+.cam button {
+  cursor: pointer;
+}
+
+.cam button:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+.cam button:focus-visible,
+.cam-frame:focus-visible {
+  outline: 2px solid #cfe3c8;
+  outline-offset: 2px;
+}
+
+/* Like a native camera app: only the icons turn when the phone is sideways. */
+.cam-icon svg,
+.cam-icon b,
+.cam-tabs svg,
+.cam-zoom span {
+  transform: rotate(var(--cam-turn));
+  transition: transform 220ms ease;
+}
+
+.cam-top {
+  min-width: 0;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cam-title {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cam-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff14;
+  color: white;
+}
+
+.cam-icon b {
+  font-size: 14px;
+}
+
+.cam-icon[aria-pressed="true"] {
+  background: #dce5d8;
+  color: #26342b;
+}
+
+.cam-orient {
+  height: 44px;
+  padding: 0 14px 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 99px;
+  background: #ffffff14;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cam-orient svg {
+  transition: transform 220ms ease;
+}
+
+.cam-orient svg.is-sideways {
+  transform: rotate(-90deg);
+}
+
+.cam-area {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.cam-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #1d241f;
+  touch-action: none;
+  cursor: grab;
+}
+
+.cam-frame:active {
+  cursor: grabbing;
+}
+
+.cam.is-reviewing .cam-frame {
+  visibility: hidden;
+}
+
+.cam-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.cam-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#ffffff3d, #ffffff3d) 33.33% 0 / 1px 100% no-repeat,
+    linear-gradient(#ffffff3d, #ffffff3d) 66.66% 0 / 1px 100% no-repeat,
+    linear-gradient(#ffffff3d, #ffffff3d) 0 33.33% / 100% 1px no-repeat,
+    linear-gradient(#ffffff3d, #ffffff3d) 0 66.66% / 100% 1px no-repeat;
+}
+
+.cam-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+
+.cam-guide {
+  position: absolute;
+}
+
+.cam-guide img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  display: block;
+}
+
+.cam-guide .cam-subject {
+  position: absolute;
+}
+
+/* A dark edge keeps the guide readable against bright skies, snow and sand. */
+.cam-guide.is-outline img {
+  filter: drop-shadow(0 0 1px #000c) drop-shadow(0 0 3px #0008);
+}
+
+.cam-guide.is-ghost img {
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #0009);
+}
+
+.cam-tip {
+  width: max-content;
+  max-width: min(92%, 440px);
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  padding: 9px 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 12px;
+  background: #101411c7;
+  color: white;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.cam-tip svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #f1d596;
+}
+
+.cam-countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 128px;
+  font-weight: 700;
+  text-shadow: 0 2px 24px #000a;
+  animation: cam-count 1s ease-out both;
+}
+
+@keyframes cam-count {
+  from { opacity: 0; transform: scale(1.35); }
+  25% { opacity: 1; transform: scale(1); }
+  to { opacity: 0.55; transform: scale(0.94); }
+}
+
+.cam-status {
+  position: absolute;
+  bottom: 66px;
+  left: 50%;
+  margin: 0;
+  padding: 7px 13px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: #101411c7;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cam-message {
+  position: absolute;
+  inset: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #1d241f;
+  text-align: center;
+}
+
+.cam-message p {
+  max-width: 300px;
+  margin: 0;
+  color: #d5dcd2;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cam-loading-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #d3decf;
+  animation: cam-breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes cam-breathe {
+  to { opacity: 0.4; transform: scale(0.75); }
+}
+
+.cam-zoom {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  padding: 3px;
+  display: flex;
+  gap: 2px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: #10141180;
+}
+
+.cam-zoom button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cam-zoom button[aria-pressed="true"] {
+  background: #101411d9;
+  color: #f1d596;
+  font-size: 13px;
+}
+
+.cam-photo {
+  max-width: 100%;
+  max-height: 100%;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 14px;
+}
+
+.cam-tools {
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.cam-panel {
+  max-width: 480px;
+  min-height: 92px;
+  margin: 8px auto 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.cam-segment {
+  padding: 3px;
+  display: grid;
+  flex: 1;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  border-radius: 12px;
+  background: #ffffff12;
+}
+
+.cam-segment button,
+.cam-row > button {
+  min-height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #dbe2d8;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cam-row > button {
+  background: #ffffff12;
+}
+
+.cam-segment button[aria-pressed="true"],
+.cam-row > button[aria-pressed="true"] {
+  background: #dce5d8;
+  color: #26342b;
+}
+
+.cam-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cam-row > span {
+  flex: 1;
+  color: #b9c3b7;
+  font-size: 12px;
+}
+
+.cam-slider {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.cam-slider input {
+  min-width: 0;
+  height: 44px;
+  flex: 1;
+  accent-color: #cfe3c8;
+  cursor: pointer;
+}
+
+.cam-slider output {
+  width: 42px;
+  color: #b9c3b7;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cam-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cam-strip button {
+  width: 62px;
+  height: 82px;
+  flex: 0 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: #ffffff12;
+}
+
+.cam-strip button[aria-pressed="true"] {
+  border-color: #dce5d8;
+}
+
+.cam-strip img,
+.cam-next img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.cam-tabs {
+  max-width: 480px;
+  margin: 2px auto 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.cam-tabs button {
+  min-height: 50px;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: #aab4a8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cam-tabs button[aria-expanded="true"] {
+  color: #f1d596;
+}
+
+.cam-shoot {
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: 4px 14px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cam-shutter {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.cam-shutter span {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 120ms ease, border-radius 160ms ease;
+}
+
+.cam-shutter:active span {
+  transform: scale(0.9);
+}
+
+.cam-shutter.is-counting span {
+  transform: scale(0.5);
+  border-radius: 10px;
+  background: #e98b76;
+}
+
+.cam-next {
+  width: 44px;
+  height: 56px;
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #ffffff59;
+  border-radius: 10px;
+  background: #ffffff14;
+  color: white;
+}
+
+.cam-next span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 2px 0 3px;
+  background: #101411b8;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.cam-notice {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  margin: 0;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: #101411d9;
+  color: #f1d596;
+  font-size: 13px;
+}
+
+.cam-review {
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: 14px 14px 18px;
+}
+
+.cam-review > p {
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #dfe8db;
+  font-size: 13px;
+}
+
+.cam-review > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cam-review .button {
+  min-height: 50px;
+}
+
+/* Landscape: the picture gets the full height, controls move under the thumbs. */
+@media (orientation: landscape) {
+  .cam {
+    grid-template-columns: 224px minmax(0, 1fr) 92px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "top area shoot"
+      "tools area shoot";
+  }
+
+  .cam-top {
+    grid-area: top;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .cam-title {
+    flex: 1 1 120px;
+  }
+
+  .cam-area {
+    grid-area: area;
+    margin: 8px 4px;
+  }
+
+  .cam-tools {
+    min-height: 0;
+    grid-area: tools;
+    padding-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .cam-panel {
+    width: 100%;
+    min-height: 0;
+    margin: auto 0 4px;
+    justify-content: flex-start;
+  }
+
+  .cam-panel > .cam-slider {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
+  .cam-panel > .cam-slider span {
+    flex: 1;
+  }
+
+  .cam-panel > .cam-slider input {
+    height: 34px;
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .cam-panel .cam-row {
+    flex-wrap: wrap;
+  }
+
+  .cam-panel .cam-row > span,
+  .cam-panel .cam-row > .cam-segment {
+    flex: 1 0 100%;
+  }
+
+  .cam-panel .cam-row > button {
+    flex: 1;
+  }
+
+  .cam-segment button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .cam-tabs {
+    width: 100%;
+    margin: 0;
+  }
+
+  .cam-tabs:first-child {
+    margin-top: auto;
+  }
+
+  .cam-tabs button {
+    font-size: 10px;
+  }
+
+  .cam-shoot {
+    width: auto;
+    grid-area: shoot;
+    margin: 0;
+    padding: 10px 0;
+    flex-direction: column;
+    justify-content: space-evenly;
+  }
+
+  .cam-review {
+    width: 100%;
+    grid-area: tools;
+    align-self: end;
+  }
+
+  .cam-review > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Short phones held sideways: shrink the shutter column so nothing is cut off. */
+@media (orientation: landscape) and (max-height: 350px) {
+  .cam-shoot .cam-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .cam-shoot .cam-shutter {
+    width: 62px;
+    height: 62px;
+  }
+
+  .cam-shoot .cam-shutter span {
+    width: 48px;
+    height: 48px;
+  }
+
+  .cam-shoot .cam-next {
+    height: 46px;
+  }
+}
+
+/* Roomier controls on laptops and tablets. */
+@media (orientation: landscape) and (min-height: 600px) {
+  .cam {
+    grid-template-columns: 300px minmax(0, 1fr) 120px;
+    padding: 12px;
+  }
+
+  .cam-panel {
+    order: 1;
+    margin: 12px 0 0;
+  }
+
+  .cam-tabs:first-child {
+    margin-top: 0;
+  }
+
+  .cam-shoot {
+    justify-content: center;
+    gap: 22px;
+  }
+
+  .cam-strip {
+    flex-wrap: wrap;
+  }
+}

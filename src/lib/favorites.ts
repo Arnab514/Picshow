@@ -1,30 +1,47 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { poses } from "@/lib/poses";
+import type { CameraPose } from "@/lib/pose-guide";
 
 const STORAGE_KEY = "posely-favorites";
-const EMPTY_FAVORITES: string[] = [];
+const NOTHING_SAVED: CameraPose[] = [];
+const libraryPoses = new Map(poses.map((pose) => [pose.id, pose]));
 const listeners = new Set<() => void>();
-let cachedFavorites: string[] | null = null;
+let cached: CameraPose[] | null = null;
 
-function readFavorites(): string[] {
-  if (typeof window === "undefined") return EMPTY_FAVORITES;
-  if (cachedFavorites) return cachedFavorites;
+function isWebPose(value: unknown): value is CameraPose {
+  const pose = value as CameraPose | null;
+  return (
+    typeof pose === "object" &&
+    pose !== null &&
+    [pose.id, pose.title, pose.tip].every((field) => typeof field === "string") &&
+    [pose.image, pose.thumb].every(
+      (url) => typeof url === "string" && url.startsWith("https://"),
+    )
+  );
+}
+
+/** Library poses are stored as ids; web poses keep the details needed to reopen them. */
+function readFavorites(): CameraPose[] {
+  if (typeof window === "undefined") return NOTHING_SAVED;
+  if (cached) return cached;
 
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    const parsed: unknown = stored ? JSON.parse(stored) : [];
-    cachedFavorites =
-      Array.isArray(parsed) &&
-      parsed.every((favorite): favorite is string => typeof favorite === "string")
-        ? parsed
-        : EMPTY_FAVORITES;
+    const stored: unknown = JSON.parse(
+      window.localStorage.getItem(STORAGE_KEY) ?? "[]",
+    );
+    cached = Array.isArray(stored)
+      ? stored.flatMap((entry: unknown) => {
+          if (typeof entry === "string") return libraryPoses.get(entry) ?? [];
+          return isWebPose(entry) ? entry : [];
+        })
+      : NOTHING_SAVED;
   } catch (error) {
     console.error("Could not load saved Posely poses:", error);
-    cachedFavorites = EMPTY_FAVORITES;
+    cached = NOTHING_SAVED;
   }
-
-  return cachedFavorites;
+  return cached;
 }
 
 function subscribe(listener: () => void) {
@@ -32,22 +49,29 @@ function subscribe(listener: () => void) {
   window.addEventListener("storage", handleStorageChange);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", handleStorageChange);
+    if (!listeners.size) {
+      window.removeEventListener("storage", handleStorageChange);
+    }
   };
 }
 
 function handleStorageChange(event: StorageEvent) {
   if (event.key !== null && event.key !== STORAGE_KEY) return;
-  cachedFavorites = null;
+  cached = null;
   listeners.forEach((listener) => listener());
 }
 
 export function useFavorites() {
-  return useSyncExternalStore(subscribe, readFavorites, () => EMPTY_FAVORITES);
+  return useSyncExternalStore(subscribe, readFavorites, () => NOTHING_SAVED);
 }
 
-export function saveFavorites(favorites: string[]) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
-  cachedFavorites = favorites;
+export function saveFavorites(favorites: CameraPose[]) {
+  const entries = favorites.map((pose) => {
+    if (libraryPoses.has(pose.id)) return pose.id;
+    const { id, title, tip, image, thumb, credit } = pose;
+    return { id, title, tip, image, thumb, credit };
+  });
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  cached = favorites;
   listeners.forEach((listener) => listener());
 }

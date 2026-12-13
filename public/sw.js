@@ -1,4 +1,4 @@
-const CACHE_NAME = "posely-shell-v3";
+const CACHE_NAME = "posely-shell-v5";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -55,6 +55,8 @@ self.addEventListener("fetch", (event) => {
     request.destination === "style" ||
     request.destination === "font" ||
     url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/guides/") ||
+    url.pathname.startsWith("/models/") ||
     url.pathname === "/manifest.webmanifest" ||
     url.pathname.startsWith("/icon-");
 

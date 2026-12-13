@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -9,7 +9,6 @@ import {
   Bookmark,
   Camera,
   Check,
-  ChevronRight,
   Heart,
   LogOut,
   MoveUpRight,
@@ -17,23 +16,10 @@ import {
 } from "lucide-react";
 import { AuthModal } from "@/components/auth-modal";
 import { PoseCamera } from "@/components/pose-camera";
+import { PoseLibrary, type LibraryView } from "@/components/pose-library";
 import { PwaInstall } from "@/components/pwa-install";
-import { categories, poses, type Pose, type PoseCategory } from "@/lib/poses";
-import { saveFavorites, useFavorites } from "@/lib/favorites";
+import type { CameraPose } from "@/lib/pose-guide";
 import { getSupabaseClient } from "@/lib/supabase";
-
-type CategoryFilter = "All poses" | "Saved" | PoseCategory;
-
-const categorySymbols: Record<PoseCategory, string> = {
-  Aesthetic: "✦",
-  Travel: "↗",
-  Bike: "↗",
-  Car: "↗",
-  Couples: "♡",
-  Wedding: "✳",
-  Friends: "✦",
-  Portraits: "◌",
-};
 
 function initials(name: string) {
   return name
@@ -45,12 +31,13 @@ function initials(name: string) {
 }
 
 export default function Home() {
-  const [activeCategory, setActiveCategory] =
-    useState<CategoryFilter>("All poses");
-  const [activeSubcategory, setActiveSubcategory] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const favorites = useFavorites();
-  const [selectedPose, setSelectedPose] = useState<Pose | null>(null);
+  const [view, setView] = useState<LibraryView>("All");
+  // Bumped to clear the library's search and filters from outside it.
+  const [libraryKey, setLibraryKey] = useState(0);
+  const [camera, setCamera] = useState<{
+    pose: CameraPose;
+    morePoses: CameraPose[];
+  } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [accountMessage, setAccountMessage] = useState("");
@@ -79,45 +66,6 @@ export default function Home() {
     };
   }, []);
 
-  const filteredPoses = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return poses.filter((pose) => {
-      const matchesCategory =
-        activeCategory === "All poses" ||
-        (activeCategory === "Saved"
-          ? favorites.includes(pose.id)
-          : pose.category === activeCategory &&
-            (!activeSubcategory || pose.subcategory === activeSubcategory));
-      const matchesSearch =
-        !query ||
-        `${pose.title} ${pose.category} ${pose.subcategory} ${pose.description}`
-          .toLowerCase()
-          .includes(query);
-      return matchesCategory && matchesSearch;
-    });
-  }, [activeCategory, activeSubcategory, favorites, search]);
-
-  const subcategories =
-    activeCategory !== "All poses" && activeCategory !== "Saved"
-      ? [...new Set(
-          poses
-            .filter((pose) => pose.category === activeCategory)
-            .map((pose) => pose.subcategory),
-        )]
-      : [];
-
-  function toggleFavorite(poseId: string) {
-    const nextFavorites = favorites.includes(poseId)
-      ? favorites.filter((id) => id !== poseId)
-      : [...favorites, poseId];
-    try {
-      saveFavorites(nextFavorites);
-    } catch (error) {
-      console.error("Could not save your Posely favourites:", error);
-      setAccountMessage("Your browser couldn’t save this favourite.");
-    }
-  }
-
   async function signOut() {
     const supabase = getSupabaseClient();
     if (!supabase) return;
@@ -141,16 +89,10 @@ export default function Home() {
     });
   }
 
-  function displaySaved() {
-    setActiveCategory("Saved");
-    setActiveSubcategory(null);
-    setSearch("");
+  function openLibrary(nextView: LibraryView) {
+    setView(nextView);
+    setLibraryKey((key) => key + 1);
     scrollToPoses();
-  }
-
-  function selectCategory(category: CategoryFilter) {
-    setActiveCategory(category);
-    setActiveSubcategory(null);
   }
 
   const displayName =
@@ -237,13 +179,13 @@ export default function Home() {
             </div>
           </div>
           <div className="hero-art">
-            <div className="hero-photo hero-photo-main" role="img" aria-label="Friends sharing a moment outdoors">
+            <div className="hero-photo hero-photo-main" role="img" aria-label="A woman in a saree holding marigolds outside a temple">
               <div className="photo-caption">
                 <span className="caption-dot" />
                 THE IN-BETWEEN
               </div>
             </div>
-            <div className="hero-photo hero-photo-small" role="img" aria-label="A relaxed portrait in warm light" />
+            <div className="hero-photo hero-photo-small" role="img" aria-label="A rider leaning on a motorcycle at a mountain café" />
             <div className="pose-note-card">
               <span className="pose-note-icon">
                 <Camera aria-hidden="true" size={17} />
@@ -273,187 +215,13 @@ export default function Home() {
           <span><Check size={14} /> Made for your phone</span>
         </section>
 
-        <section className="library-section" id="pose-library">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">YOUR NEXT CAMERA ROLL FAVOURITE</span>
-              <h2>Find a pose for <em>the moment.</em></h2>
-            </div>
-            <label className="search-field">
-              <svg
-                aria-hidden="true"
-                fill="none"
-                height="17"
-                viewBox="0 0 24 24"
-                width="17"
-              >
-                <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.7" />
-                <path d="m16 16 4.1 4.1" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
-              </svg>
-              <input
-                aria-label="Search poses"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search a moment…"
-                value={search}
-              />
-              <kbd>/</kbd>
-            </label>
-          </div>
-
-          <div className="library-toolbar">
-            <div className="category-list" aria-label="Filter poses">
-              <button
-                aria-pressed={activeCategory === "All poses"}
-                className={`category-chip${activeCategory === "All poses" ? " is-active" : ""}`}
-                onClick={() => selectCategory("All poses")}
-                type="button"
-              >
-                <Sparkles aria-hidden="true" size={14} />
-                All poses
-              </button>
-              {categories.map((category) => (
-                <button
-                  aria-pressed={activeCategory === category}
-                  className={`category-chip${activeCategory === category ? " is-active" : ""}`}
-                  key={category}
-                  onClick={() => selectCategory(category)}
-                  type="button"
-                >
-                  <span aria-hidden="true" className="category-symbol">
-                    {categorySymbols[category]}
-                  </span>
-                  {category}
-                </button>
-              ))}
-            </div>
-            <button
-              aria-pressed={activeCategory === "Saved"}
-              className={`saved-filter${activeCategory === "Saved" ? " is-active" : ""}`}
-              onClick={displaySaved}
-              type="button"
-            >
-              <Bookmark aria-hidden="true" size={15} />
-              Saved
-              {favorites.length > 0 && (
-                <span className="saved-count">{favorites.length}</span>
-              )}
-            </button>
-          </div>
-          {subcategories.length > 0 && (
-            <div className="subcategory-list" aria-label={`${activeCategory} subcategories`}>
-              <button
-                aria-pressed={activeSubcategory === null}
-                className={`subcategory-chip${activeSubcategory === null ? " is-active" : ""}`}
-                onClick={() => setActiveSubcategory(null)}
-                type="button"
-              >
-                All {activeCategory.toLowerCase()}
-              </button>
-              {subcategories.map((subcategory) => (
-                <button
-                  aria-pressed={activeSubcategory === subcategory}
-                  className={`subcategory-chip${activeSubcategory === subcategory ? " is-active" : ""}`}
-                  key={subcategory}
-                  onClick={() => setActiveSubcategory(subcategory)}
-                  type="button"
-                >
-                  {subcategory}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {filteredPoses.length > 0 ? (
-            <div className="pose-grid">
-              {filteredPoses.map((pose) => (
-                <article className="pose-card" key={pose.id}>
-                  <button
-                    aria-label={`Try ${pose.title}`}
-                    className="pose-card-image"
-                    onClick={() => setSelectedPose(pose)}
-                    style={{ backgroundImage: `url("${pose.image}")` }}
-                    type="button"
-                  >
-                    <span className="card-index">{pose.count}</span>
-                    <span className="card-image-action">
-                      <Camera aria-hidden="true" size={15} />
-                    </span>
-                    <span className="card-category">
-                      <span aria-hidden="true">{categorySymbols[pose.category]}</span>
-                      {pose.category} · {pose.subcategory}
-                    </span>
-                  </button>
-                  <div className="pose-card-info">
-                    <div className="pose-card-title">
-                      <button
-                        className="pose-title-button"
-                        onClick={() => setSelectedPose(pose)}
-                        type="button"
-                      >
-                        <h3>{pose.title}</h3>
-                        <ChevronRight aria-hidden="true" size={17} />
-                      </button>
-                      <button
-                        aria-label={
-                          favorites.includes(pose.id)
-                            ? `Remove ${pose.title} from saved`
-                            : `Save ${pose.title}`
-                        }
-                        aria-pressed={favorites.includes(pose.id)}
-                        className={`favorite-button${favorites.includes(pose.id) ? " is-favorite" : ""}`}
-                        onClick={() => toggleFavorite(pose.id)}
-                        type="button"
-                      >
-                        <Heart
-                          aria-hidden="true"
-                          fill={favorites.includes(pose.id) ? "currentColor" : "none"}
-                          size={18}
-                        />
-                      </button>
-                    </div>
-                    <p>{pose.description}</p>
-                    <button
-                      className="try-pose-link"
-                      onClick={() => setSelectedPose(pose)}
-                      type="button"
-                    >
-                      Try this pose <ArrowRight aria-hidden="true" size={14} />
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-library">
-              <span className="empty-icon">
-                {activeCategory === "Saved" ? <Heart size={20} /> : <Sparkles size={20} />}
-              </span>
-              <h3>
-                {activeCategory === "Saved"
-                  ? "Your little collection starts here."
-                  : "No poses found just yet."}
-              </h3>
-              <p>
-                {activeCategory === "Saved"
-                  ? "Tap the heart on a pose to keep it close."
-                  : "Try another search or choose a different moment."}
-              </p>
-              {activeCategory === "Saved" && (
-                <button
-                  className="text-link"
-                  onClick={() => selectCategory("All poses")}
-                  type="button"
-                >
-                  Explore all poses <ArrowRight size={15} />
-                </button>
-              )}
-            </div>
-          )}
-          <p className="library-footnote">
-            <span className="footnote-sparkle">✳</span>
-            {poses.length} little reminders that you don’t have to know what to do with your hands.
-          </p>
-        </section>
+        <PoseLibrary
+          key={libraryKey}
+          onMessage={setAccountMessage}
+          onOpen={(pose, morePoses) => setCamera({ pose, morePoses })}
+          onViewChange={setView}
+          view={view}
+        />
 
         <section className="how-section" id="how-it-works">
           <div className="how-intro">
@@ -473,7 +241,7 @@ export default function Home() {
               <span className="step-icon"><Sparkles size={19} /></span>
               <div>
                 <h3>Pick your moment</h3>
-                <p>Find a pose for wherever the day takes you.</p>
+                <p>Search a place, a ride or a mood, or bring your own photo.</p>
               </div>
             </article>
             <article className="step-card">
@@ -481,7 +249,7 @@ export default function Home() {
               <span className="step-icon"><Camera size={19} /></span>
               <div>
                 <h3>Line up your shot</h3>
-                <p>The pose photo appears over your live camera.</p>
+                <p>Drag and resize the outline until it fits your scene.</p>
               </div>
             </article>
             <article className="step-card">
@@ -522,7 +290,7 @@ export default function Home() {
         <a className="mobile-nav-active" href="#pose-library">
           <Camera size={19} /><span>Explore</span>
         </a>
-        <button onClick={displaySaved} type="button">
+        <button onClick={() => openLibrary("Saved")} type="button">
           <Bookmark size={19} /><span>Saved</span>
         </button>
         <button onClick={() => setAuthOpen(true)} type="button">
@@ -543,8 +311,13 @@ export default function Home() {
           </button>
         </div>
       )}
-      {selectedPose && (
-        <PoseCamera pose={selectedPose} onClose={() => setSelectedPose(null)} />
+      {camera && (
+        <PoseCamera
+          morePoses={camera.morePoses}
+          onClose={() => setCamera(null)}
+          onPoseChange={(pose) => setCamera({ ...camera, pose })}
+          pose={camera.pose}
+        />
       )}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
