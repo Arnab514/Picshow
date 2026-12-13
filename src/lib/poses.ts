@@ -35,7 +35,7 @@ export const categories = [
   },
   {
     name: "Couples",
-    subcategories: ["Romantic", "Playful", "Walking", "Pre-wedding", "Cinematic"],
+    subcategories: ["Selfies", "Romantic", "Playful", "Walking", "Pre-wedding", "Cinematic"],
   },
   {
     name: "Solo",
@@ -113,6 +113,97 @@ export const poseTags: PoseTag[] = [
   "close-up",
   "golden-hour",
   "vintage",
+];
+
+const selfiePoses: PoseData[] = [
+  {
+    "id": "selfie-1794068298746",
+    "photo": "1794068298746-3ed19c22e2e2",
+    "title": "Cheek to cheek",
+    "tip": "Bring your cheeks together, hold the phone just above eye level and pull opposite expressions.",
+    "paths": [
+      "Couples/Selfies",
+      "Couples/Playful"
+    ],
+    "description": "Couple selfie Cheek to cheek",
+    "tags": [
+      "close-up",
+      "candid"
+    ]
+  },
+  {
+    "id": "selfie-1762445422858",
+    "photo": "1762445422858-49a118151881",
+    "title": "Side by side",
+    "tip": "Face the light together. Tilt your heads in until your temples almost touch.",
+    "paths": [
+      "Couples/Selfies",
+      "Couples/Romantic"
+    ],
+    "description": "Couple selfie Side by side",
+    "tags": [
+      "close-up",
+      "candid"
+    ]
+  },
+  {
+    "id": "selfie-1758522491511",
+    "photo": "1758522491511-c6311149be5f",
+    "title": "A kiss on the cheek",
+    "tip": "Hold the phone at arm's length. Smile at the lens while your partner turns in for a kiss.",
+    "paths": [
+      "Couples/Selfies",
+      "Couples/Romantic"
+    ],
+    "description": "Couple selfie A kiss on the cheek",
+    "tags": [
+      "close-up",
+      "candid"
+    ]
+  },
+  {
+    "id": "selfie-1758613171548",
+    "photo": "1758613171548-b26cb5d2abf3",
+    "title": "The wide-angle laugh",
+    "tip": "Use the wide lens, reach out to one side and lean back together to show the trees.",
+    "paths": [
+      "Couples/Selfies",
+      "Couples/Playful"
+    ],
+    "description": "Couple selfie The wide-angle laugh",
+    "tags": [
+      "candid"
+    ]
+  },
+  {
+    "id": "selfie-1752650143205",
+    "photo": "1752650143205-442f133de846",
+    "title": "Over my shoulder",
+    "tip": "Stand a half step apart. Let the person in back peek over the front shoulder toward the phone.",
+    "paths": [
+      "Couples/Selfies",
+      "Couples/Playful"
+    ],
+    "description": "Couple selfie Over my shoulder",
+    "tags": [
+      "candid"
+    ]
+  },
+  {
+    "id": "selfie-1758524942376",
+    "photo": "1758524942376-d22885af0324",
+    "title": "Sunday morning",
+    "tip": "Sit close and rest your chin near your partner's shoulder. Angle the phone down slightly.",
+    "paths": [
+      "Couples/Selfies",
+      "Couples/Romantic"
+    ],
+    "description": "Couple selfie Sunday morning",
+    "tags": [
+      "close-up",
+      "candid"
+    ]
+  }
 ];
 
 const worldPoses: PoseData[] = [
@@ -755,7 +846,7 @@ function mix(list: PoseData[]) {
     .map(({ data }) => data);
 }
 
-export const poses: Pose[] = [...mix(indiaPoses), ...worldPoses].map((data) => {
+export function makePose(data: PoseData, imageUrl?: string): Pose {
   const paths = data.paths.map((path) => {
     const [category, subcategory] = path.split("/") as [PoseCategory, string];
     return { category, subcategory };
@@ -768,8 +859,8 @@ export const poses: Pose[] = [...mix(indiaPoses), ...worldPoses].map((data) => {
     tip: data.tip,
     tags: data.tags,
     paths,
-    image: photoUrl(data.photo, "w=1100"),
-    thumb: photoUrl(data.photo, "w=480&h=580&fit=crop&crop=faces,entropy"),
+    image: imageUrl ?? photoUrl(data.photo, "w=1100"),
+    thumb: imageUrl ?? photoUrl(data.photo, "w=480&h=580&fit=crop&crop=faces,entropy"),
     guide: readGuide(data.id),
     searchText: ` ${normalize(
       [
@@ -781,7 +872,9 @@ export const poses: Pose[] = [...mix(indiaPoses), ...worldPoses].map((data) => {
       ].join(" "),
     )}`,
   };
-});
+}
+
+export const poses = [...selfiePoses, ...mix(indiaPoses), ...worldPoses].map(data => makePose(data));
 
 const IGNORED_WORDS = new Set([
   "pose", "poses", "photo", "photos", "photography", "picture", "pictures",

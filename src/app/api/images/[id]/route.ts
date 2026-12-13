@@ -1,0 +1,19 @@
+import { adminClient, backend, configured, failure } from "@/lib/supabase";
+import { bucket, validId } from "@/lib/uploads";
+
+export async function GET(request: Request, { params }: RouteContext<"/api/images/[id]">) {
+  const { id } = await params;
+  if (!validId.test(id) || !configured()) return failure("Image unavailable.", 404);
+  const key = id + ".webp";
+  // Storage policies allow anonymous reads only for published poses.
+  let result = await backend().storage.from(bucket).download(key);
+  if (result.error) {
+    const admin = await adminClient();
+    if (admin) result = await admin.storage.from(bucket).download(key);
+  }
+  if (!result.data) return failure("Image unavailable.", 404);
+  return new Response(result.data, { headers: {
+    "Content-Type": "image/webp", "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+  } });
+}

@@ -34,6 +34,11 @@ function readFavorites(): CameraPose[] {
     cached = Array.isArray(stored)
       ? stored.flatMap((entry: unknown) => {
           if (typeof entry === "string") return libraryPoses.get(entry) ?? [];
+          if (entry && typeof entry === "object" && "id" in entry &&
+              typeof entry.id === "string" && /^upload-[a-f0-9-]{36}$/.test(entry.id)) {
+            const image = "/api/images/" + entry.id.slice(7);
+            return { ...(entry as CameraPose), image, thumb: image };
+          }
           return isWebPose(entry) ? entry : [];
         })
       : NOTHING_SAVED;

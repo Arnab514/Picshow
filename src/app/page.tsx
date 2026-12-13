@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import type { User } from "@supabase/supabase-js";
+
 import {
   ArrowDown,
   ArrowRight,
@@ -19,7 +19,7 @@ import { PoseCamera } from "@/components/pose-camera";
 import { PoseLibrary, type LibraryView } from "@/components/pose-library";
 import { PwaInstall } from "@/components/pwa-install";
 import type { CameraPose } from "@/lib/pose-guide";
-import { getSupabaseClient } from "@/lib/supabase";
+import { logout, useAccount } from "@/lib/api";
 
 function initials(name: string) {
   return name
@@ -31,7 +31,7 @@ function initials(name: string) {
 }
 
 export default function Home() {
-  const [view, setView] = useState<LibraryView>("All");
+  const [view, setView] = useState<LibraryView>("Explore");
   // Bumped to clear the library's search and filters from outside it.
   const [libraryKey, setLibraryKey] = useState(0);
   const [camera, setCamera] = useState<{
@@ -39,43 +39,13 @@ export default function Home() {
     morePoses: CameraPose[];
   } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const user = useAccount()?.user;
   const [accountMessage, setAccountMessage] = useState("");
 
-  useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
-
-    let active = true;
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) {
-        console.error("Could not restore the Posely session:", error.message);
-      }
-      if (active) setUser(data.session?.user ?? null);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
-
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
   async function signOut() {
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        setAccountMessage(`Couldn't sign out: ${error.message}`);
-      } else {
-        setAccountMessage("");
-      }
+      await logout();
+      setAccountMessage("");
     } catch (error) {
       setAccountMessage(
         error instanceof Error ? error.message : "Couldn't sign out. Try again.",
@@ -96,7 +66,7 @@ export default function Home() {
   }
 
   const displayName =
-    user?.user_metadata.display_name?.toString().trim() ||
+    user?.name ||
     user?.email?.split("@")[0] ||
     "there";
 
@@ -110,7 +80,7 @@ export default function Home() {
           <span>posely</span>
         </Link>
         <nav className="desktop-nav" aria-label="Main navigation">
-          <a className="nav-active" href="#pose-library">
+          <a className="nav-active" href="#pose-library" onClick={() => openLibrary("Explore")}>
             Explore poses
           </a>
           <a href="#how-it-works">How it works</a>
@@ -282,20 +252,20 @@ export default function Home() {
           <span className="brand-mark" aria-hidden="true"><span /></span>
           <span>posely</span>
         </Link>
-        <p>Made for the moments you want to remember.</p>
+        <Link href="/admin">Manage library</Link>
         <a href="#pose-library">Back to the poses <ArrowDown size={14} /></a>
       </footer>
 
       <nav className="mobile-nav" aria-label="Quick navigation">
-        <a className="mobile-nav-active" href="#pose-library">
+        <a className={view !== "Saved" ? "mobile-nav-active" : ""} href="#pose-library" onClick={() => openLibrary("Explore")}>
           <Camera size={19} /><span>Explore</span>
         </a>
-        <button onClick={() => openLibrary("Saved")} type="button">
+        <button className={view === "Saved" ? "mobile-nav-active" : ""} onClick={() => openLibrary("Saved")} type="button">
           <Bookmark size={19} /><span>Saved</span>
         </button>
-        <button onClick={() => setAuthOpen(true)} type="button">
+        <button onClick={user ? signOut : () => setAuthOpen(true)} type="button">
           <span className="mobile-user-icon">{user ? initials(displayName) : "＋"}</span>
-          <span>{user ? "Account" : "Sign in"}</span>
+          <span>{user ? "Sign out" : "Sign in"}</span>
         </button>
       </nav>
 

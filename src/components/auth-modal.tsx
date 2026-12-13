@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, AtSign, LockKeyhole, X } from "lucide-react";
-import { getSupabaseClient } from "@/lib/supabase";
+import { api, accountChanged } from "@/lib/api";
 
 type AuthModalProps = {
   onClose: () => void;
@@ -11,48 +11,28 @@ type AuthModalProps = {
 
 export function AuthModal({ onClose }: AuthModalProps) {
   const [isSignUp, setIsSignUp] = useState(false);
+  const [verify, setVerify] = useState(false);
+  const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setMessage("");
-
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      setError(
-        "Connect your Supabase project first. Add its URL and anon key to .env.local.",
-      );
-      return;
-    }
 
     setIsSubmitting(true);
     try {
-      if (isSignUp) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { display_name: name.trim() } },
-        });
-
-        if (signUpError) throw signUpError;
-        if (data.session) {
-          onClose();
-        } else {
-          setMessage("Check your inbox to confirm your email and finish signing up.");
-        }
+      const action = verify ? "verify" : isSignUp ? "register" : "login";
+      const result = await api<{ verify?: boolean }>("auth/" + action, "POST",
+        verify ? { email, code } : { email, password, name });
+      if (result.verify) {
+        setVerify(true);
+        setPassword("");
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (signInError) throw signInError;
+        accountChanged();
         onClose();
       }
     } catch (submitError) {
@@ -104,6 +84,13 @@ export function AuthModal({ onClose }: AuthModalProps) {
           </p>
         </div>
         <form className="auth-form" onSubmit={handleSubmit}>
+          {verify ? (
+            <label>
+              <span>Enter the code sent to {email}</span>
+              <input autoComplete="one-time-code" inputMode="numeric" required
+                value={code} onChange={event => setCode(event.target.value.trim())} />
+            </label>
+          ) : <>
           {isSignUp && (
             <label>
               <span>Your name</span>
@@ -145,12 +132,12 @@ export function AuthModal({ onClose }: AuthModalProps) {
               />
             </span>
           </label>
+          </>}
           {error && <p className="form-message form-error">{error}</p>}
-          {message && <p className="form-message form-success">{message}</p>}
           <button className="button button-dark auth-submit" disabled={isSubmitting}>
             {isSubmitting
               ? "One moment…"
-              : isSignUp
+              : verify ? "Confirm email" : isSignUp
                 ? "Create your account"
                 : "Sign in"}
           </button>
@@ -159,9 +146,10 @@ export function AuthModal({ onClose }: AuthModalProps) {
           {isSignUp ? "Already have an account?" : "New to Posely?"}{" "}
           <button
             onClick={() => {
+              setVerify(false);
+              setCode("");
               setIsSignUp(!isSignUp);
               setError("");
-              setMessage("");
             }}
             type="button"
           >

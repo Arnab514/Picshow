@@ -10,9 +10,12 @@ import {
   Heart,
   ImagePlus,
   Search,
-  Sparkles,
+  ArrowLeft,
+  LayoutGrid,
   X,
 } from "lucide-react";
+import { api } from "@/lib/api";
+import { type Upload, toPose } from "@/lib/catalog";
 import { saveFavorites, useFavorites } from "@/lib/favorites";
 import type { CameraPose } from "@/lib/pose-guide";
 import {
@@ -20,6 +23,7 @@ import {
   matchesSearch,
   poses,
   poseTags,
+  type Pose,
   type PoseCategory,
   type PoseTag,
 } from "@/lib/poses";
@@ -30,19 +34,19 @@ import {
   webPhotoToPose,
 } from "@/lib/web-search";
 
-export type LibraryView = "All" | "Saved" | PoseCategory;
+export type LibraryView = "Explore" | "All" | "Saved" | PoseCategory;
 
-const QUICK_SEARCHES = [
-  "Kashmir",
-  "Goa beach",
-  "Bike",
-  "Car",
-  "Couple",
-  "Candid",
-  "Saree",
-  "Kurta",
-  "Friends",
-  "Cafe",
+const collections: [PoseCategory, string, string?][] = [
+  ["Couples", "selfie-1794068298746", "Selfies"],
+  ["Solo", "easy-portrait"],
+  ["Couples", "just-us"],
+  ["Travel", "goa-waterline"],
+  ["India", "jaipur-arch-drape"],
+  ["Groups", "friends-hill-jump"],
+  ["Lifestyle", "saree-sun-flare"],
+  ["Rides", "bike-lean-mountain-cafe"],
+  ["Occasions", "couple-riverside-wedding"],
+  ["Urban", "evening-jeans"],
 ];
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 700;
@@ -78,15 +82,24 @@ export function PoseLibrary({
   const [web, setWeb] = useState<WebResults | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  const [uploads, setUploads] = useState<Pose[]>([]);
+  useEffect(() => {
+    let active = true;
+    api<Upload[]>("poses").then(rows => {
+      if (active) setUploads(rows.map(toPose));
+    }).catch(error => console.warn("Could not load published poses", error));
+    return () => { active = false; };
+  }, []);
+  const catalog = useMemo(() => [...uploads, ...poses], [uploads]);
   const query = search.trim();
   const searching = query.length > 0;
   const searchesWeb = query.length >= 3;
   const webResults = web?.query === query ? web : null;
 
   const shown = useMemo<CameraPose[]>(() => {
-    if (searching) return poses.filter((pose) => matchesSearch(pose, query));
+    if (searching) return catalog.filter((pose) => matchesSearch(pose, query));
     if (view === "Saved") return favorites;
-    return poses.filter(
+    return catalog.filter(
       (pose) =>
         (view === "All" ||
           pose.paths.some(
@@ -96,7 +109,7 @@ export function PoseLibrary({
           )) &&
         (!tag || pose.tags.includes(tag)),
     );
-  }, [favorites, query, searching, subcategory, tag, view]);
+  }, [catalog, favorites, query, searching, subcategory, tag, view]);
 
   useEffect(() => {
     if (!searchesWeb) return;
@@ -177,9 +190,10 @@ export function PoseLibrary({
     setLimit(PAGE_SIZE);
   }
 
-  function changeView(next: LibraryView) {
+  function changeView(next: LibraryView, section: string | null = null) {
     changeSearch("");
-    setSubcategory(null);
+    setSubcategory(section);
+    document.getElementById("pose-library")?.scrollIntoView();
     setTag(null);
     onViewChange(next);
   }
@@ -247,17 +261,25 @@ export function PoseLibrary({
     );
   };
 
-  const subcategories =
-    categories.find((category) => category.name === view)?.subcategories ?? [];
+  const exploring = view === "Explore" && !searching;
+  const subcategories = categories.find(category => category.name === view)
+    ?.subcategories.filter(name => catalog.some(pose => pose.paths.some(
+      path => path.category === view && path.subcategory === name
+    ))) ?? [];
+  const styles = poseTags.filter(style => catalog.some(pose =>
+    pose.tags.includes(style) && (view === "All" || pose.paths.some(path =>
+      path.category === view && (!subcategory || path.subcategory === subcategory)
+    ))
+  ));
   const visible = shown.slice(0, limit);
 
   return (
     <section className="library-section" id="pose-library">
       <div className="lib-heading">
         <h2>
-          Find a pose for <em>the moment.</em>
+          Explore the <em>pose library.</em>
         </h2>
-        <p>Search your trip, outfit or ride. We look in the library and across the web.</p>
+        <p>Pick a collection or search {catalog.length} poses and the web.</p>
       </div>
 
       <div className="lib-search-row">
@@ -275,7 +297,7 @@ export function PoseLibrary({
             enterKeyHint="search"
             maxLength={80}
             onChange={(event) => changeSearch(event.target.value)}
-            placeholder="Kashmir, bike, couple, candid…"
+            placeholder="Couple selfie, Kashmir, saree…"
             ref={searchRef}
             type="text"
             value={search}
@@ -310,53 +332,48 @@ export function PoseLibrary({
         />
       </div>
 
-      <div aria-label="Popular searches" className="lib-chips is-quiet" role="group">
-        {QUICK_SEARCHES.map((word) => (
-          <button
-            aria-pressed={query === word}
-            key={word}
-            onClick={() => changeSearch(query === word ? "" : word)}
-            type="button"
-          >
-            {word}
-          </button>
-        ))}
-      </div>
-
       {!searching && (
-        <div className="lib-filters">
-          <div aria-label="Categories" className="lib-chips" role="group">
-            <button
-              aria-pressed={view === "All"}
-              onClick={() => changeView("All")}
-              type="button"
-            >
-              <Sparkles aria-hidden="true" size={15} /> All
-            </button>
-            <button
-              aria-pressed={view === "Saved"}
-              onClick={() => changeView("Saved")}
-              type="button"
-            >
-              <Bookmark aria-hidden="true" size={15} /> Saved
-              {favorites.length > 0 && ` (${favorites.length})`}
-            </button>
-            {categories.map(({ name }) => (
-              <button
-                aria-pressed={view === name}
-                key={name}
-                onClick={() => changeView(name)}
-                type="button"
-              >
-                {name}
+        <div className="collection-bar">
+          {exploring ? <h3>Collections</h3> : (
+            <button onClick={() => changeView("Explore")}><ArrowLeft size={16} /> Collections</button>
+          )}
+          <button aria-pressed={view === "All"} onClick={() => changeView("All")}>
+            <LayoutGrid size={15} /> All poses
+          </button>
+          <button aria-pressed={view === "Saved"} onClick={() => changeView("Saved")}>
+            <Bookmark size={15} /> Saved {favorites.length || ""}
+          </button>
+        </div>
+      )}
+      {exploring ? (
+        <div className="collections">
+          {collections.map(([name, cover, section]) => {
+            const items = catalog.filter(pose => pose.paths.some(path =>
+              path.category === name && (!section || path.subcategory === section)
+            ));
+            const title = section ? "Couple selfies" : name;
+            const photo = items.find(pose => pose.id === cover) ?? items[0];
+            if (!photo) return null;
+            return (
+              <button key={title} className="collection" onClick={() => changeView(name, section)}>
+                <img src={photo.thumb} loading="lazy" alt="" />
+                <ArrowUpRight size={32} />
+                <strong>{title}</strong>
+                <span>{items.length} {items.length === 1 ? "pose" : "poses"}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+      ) : (
+        <>
+        {!searching && (
+          <div className="lib-filters">
+            <h3 className="lib-group">{view === "All" ? "All poses" : view} <span>{shown.length} poses</span></h3>
           {subcategories.length > 0 && (
             <div aria-label={`${view} places and styles`} className="lib-chips is-sub" role="group">
               <button
                 aria-pressed={subcategory === null}
-                onClick={() => setSubcategory(null)}
+                onClick={() => changeView(view)}
                 type="button"
               >
                 Everything
@@ -367,6 +384,7 @@ export function PoseLibrary({
                   key={name}
                   onClick={() => {
                     setSubcategory(name);
+                    setTag(null);
                     setLimit(PAGE_SIZE);
                   }}
                   type="button"
@@ -378,7 +396,7 @@ export function PoseLibrary({
           )}
           {view !== "Saved" && (
             <div aria-label="Styles" className="lib-chips is-quiet" role="group">
-              {poseTags.map((name) => (
+              {styles.map((name) => (
                 <button
                   aria-pressed={tag === name}
                   key={name}
@@ -466,6 +484,8 @@ export function PoseLibrary({
             photo”. It stays on your device.
           </p>
         </div>
+      )}
+        </>
       )}
     </section>
   );

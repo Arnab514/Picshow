@@ -1,4 +1,4 @@
-const CACHE_NAME = "posely-shell-v5";
+const CACHE_NAME = "posely-shell-v6";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -32,6 +32,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
+    if (url.pathname !== "/") return;
     event.respondWith(
       fetch(request)
         .then((response) => {

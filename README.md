@@ -9,6 +9,25 @@ Posely is a mobile-first pose guide: find a pose, line it up over the live camer
 - **Google.** Google's image search API is closed to new customers, so the app links to Google Images instead. Save a photo there and open it with **Use my own photo**.
 - **Use my own photo.** Any photo on the phone can become a guide. It stays on the device.
 
+## Admin setup
+
+1. Follow **Connect Supabase** below, then run [library.sql](./supabase/library.sql) once in the project's SQL Editor. This creates the pose table, private image bucket and admin policies. Then run [private-images.sql](./supabase/private-images.sql) to allow reads of published images. If you already ran library.sql, run only private-images.sql.
+2. Sign up with the account you want to use. Copy its UUID from Authentication > Users. Replace the placeholder in this SQL and run it in the SQL Editor.
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+  || '{"posely_admin": true}'::jsonb
+where id = 'YOUR-ADMIN-UUID'::uuid;
+```
+
+3. Restart the dev server after setting the environment variables. Sign out and back in to refresh the role. Open [Manage library](/admin) from the site footer.
+4. Choose an image you can publish, add a title and a camera tip, and select a collection and tags. **Couples / Selfies** also populates the Couple selfies card. Refresh the homepage to see changes.
+
+Featuring moves an upload ahead of other results. Hiding removes it from browsing and search. After the private image migration, only admins can fetch hidden photos. Previously downloaded copies or cached public URLs may remain available. Built-in poses are maintained in source. To revoke access set the flag to false and refresh sessions. Existing tokens can retain access until expiry.
+
+The six built-in selfie references are on Unsplash. [Cheek to cheek](https://unsplash.com/photos/man-and-woman-taking-selfie-nEcgKHzBvGo), [Side by side](https://unsplash.com/photos/a-smiling-couple-wearing-glasses-outdoors-qJZNZdEwuXw), [A kiss on the cheek](https://unsplash.com/photos/couple-taking-a-selfie-with-a-kiss-bEDYZkDWbv0), [The wide-angle laugh](https://unsplash.com/photos/couple-taking-a-selfie-in-a-park-during-autumn-rZovcwT-9GM), [Over my shoulder](https://unsplash.com/photos/a-couple-takes-a-selfie-outdoors-XF6vZydSD7g), [Sunday morning](https://unsplash.com/photos/a-happy-couple-takes-a-selfie-in-bed-h0woDwdKvRA).
+
 ## Camera
 
 - The guide can be an outline, the person only, or the full photo, each with its own visibility.
@@ -29,10 +48,25 @@ Open [http://localhost:3000](http://localhost:3000) on a phone or use your compu
 
 ## Connect Supabase
 
-1. Create a Supabase project.
-2. Copy `.env.example` to `.env.local` and add the project's URL and publishable (or legacy anon) key.
-3. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor.
-4. Enable email/password sign-in in **Authentication → Providers**. Configure email confirmation and redirect URLs for your local and production app URLs.
+1. Copy `.env.example` to `.env.local`. In Vercel, add the same three server variables under Project Settings > Environment Variables. Use separate session secrets per environment.
+   - `SUPABASE_URL` is the project URL from the Supabase Connect dialog.
+   - `SUPABASE_ANON_KEY` takes the publishable key or legacy anon key. Never use a secret or service role key here. The routes rely on row-level security.
+   - `SESSION_SECRET` encrypts HTTP-only session cookies. Generate a random value locally with the command below. Keep it stable across deployments. Changing it signs everyone out.
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+2. Run [schema.sql](./supabase/schema.sql) once in the Supabase SQL Editor. Complete **Admin setup** above for storage and library tables.
+3. Enable email/password sign-in. If email confirmation is enabled, edit **Authentication > Email Templates > Confirm signup**. Replace the default confirmation link with this code template so the user can finish registration inside Posely. See [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates).
+
+```html
+<p>Enter this code in Posely to confirm your email</p>
+<p><strong>{{ .Token }}</strong></p>
+```
+
+4. Remove the previous `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` variables. Redeploy and sign in again. Previous builds may still contain public values. Retire outdated deployments if needed. Local sessions from the browser SDK are not reused.
+5. Test sign-in and upload a pose as an admin. Confirm in a separate signed-out browser that a published pose loads and a hidden pose returns 404. Production sessions require HTTPS. The route throttle is local to each running instance. Configure shared limits in your deployment firewall for production traffic.
 
 New users are added to Supabase Auth. Their display name is also created in `public.profiles`; row-level security limits profile access to its owner. Manage and review registered users from **Authentication → Users** in the Supabase dashboard.
 
@@ -51,4 +85,5 @@ The app uses browser camera APIs, so test on physical iOS and Android devices be
 ```bash
 npm run lint
 npm run build
+node tests/backend.mjs
 ```
