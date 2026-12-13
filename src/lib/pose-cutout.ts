@@ -226,7 +226,7 @@ function drawOutline(silhouette: HTMLCanvasElement, box: Rect) {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.globalCompositeOperation = "destination-out";
   context.drawImage(silhouette, -box.x, -box.y);
-  return canvas.toDataURL("image/png");
+  return canvas.toDataURL("image/webp", 0.95);
 }
 
 /**

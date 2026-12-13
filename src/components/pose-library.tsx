@@ -113,7 +113,7 @@ export function PoseLibrary({
     return savedPoses.flatMap(pose => {
       const current = byId.get(pose.id);
       if (current) return [current];
-      if (pose.id.startsWith("upload-") || poses.some(p => p.id === pose.id)) return [];
+      if (pose.id.startsWith("library-") || pose.id.startsWith("upload-") || poses.some(p => p.id === pose.id)) return [];
       return [pose];
     });
   }, [savedPoses, catalog]);

@@ -9,7 +9,9 @@ export async function PATCH(request: Request, { params }: RouteContext<"/api/adm
   const { id } = await params;
   const body = await request.json().catch(() => null);
   if (!validId.test(id) || !body || !Object.keys(body).length ||
-      !Object.entries(body).every(([k, v]) => ["published", "featured"].includes(k) && typeof v === "boolean"))
+      !Object.entries(body).every(([k, v]) => k === "description"
+        ? typeof v === "string" && v.length <= 500
+        : ["published", "featured"].includes(k) && typeof v === "boolean"))
     return failure("Invalid change.");
   const { data, error } = await client.from("pose_uploads").update(body).eq("id", id).select(fields).single();
   if (error) return failure("Could not update pose.", 502);

@@ -113,6 +113,7 @@ try {
   const form = new FormData();
   form.set("title", "Test");
   form.set("tip", "Look left");
+  form.set("description", "silver necklace");
   form.set("path", "Couples/Selfies");
   form.set("photo", new Blob(["invalid"], { type: "image/webp" }), "bad.webp");
   await call("admin/poses", 400, form);
@@ -120,6 +121,10 @@ try {
   form.set("photo", new Blob([pixels], { type: "image/webp" }), "ok.webp");
   const { id } = await call("admin/poses", 201, form);
   assert.equal((await call("poses", 200))[0].id, id);
+  assert.equal((await call("poses", 200))[0].description, "silver necklace");
+  await call("admin/poses/" + id, 400, { description: "x".repeat(501) }, "PATCH");
+  await call("admin/poses/" + id, 200, { description: "bracelet" }, "PATCH");
+  assert.equal((await call("poses", 200))[0].description, "bracelet");
   await call("images/" + id, 200);
   await call("admin/poses/" + id, 400, { title: "Invalid" }, "PATCH");
   await call("admin/poses/" + id, 200, { published: false }, "PATCH");
@@ -147,6 +152,20 @@ try {
   form.set("reset", "yes");
   assert.equal((await call("admin/builtins", 200, form)).edit, null);
   assert.deepEqual(await call("builtins", 200), []);
+  form.delete("reset");
+  form.set("id", "new");
+  form.set("version", "");
+  for (const field of ["photo", "outline", "cutout"]) {
+    form.set(field, new Blob([pixels], { type: "image/webp" }), field + ".webp");
+  }
+  await call("admin/builtins", 400, form);
+  const guide = { ratio: 1, box: { x: 0, y: 0, w: 1, h: 1 } };
+  form.set("guide", JSON.stringify(guide));
+  const added = await call("admin/builtins", 200, form);
+  assert.match(added.edit.id, /^library-/);
+  assert.deepEqual((await call("builtins", 200))[0].edit.guide, guide);
+  await call("images/" + added.edit.photo_id + "-outline", 200);
+  await call("images/" + added.edit.photo_id + "-cutout", 200);
   await call("auth/logout", 200, {});
   assert.ok(revoked);
   assert.deepEqual(await call("poses", 200), []);

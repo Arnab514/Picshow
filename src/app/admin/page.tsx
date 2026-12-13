@@ -85,6 +85,7 @@ function Editor() {
     void run(async () => {
       const updated = await api<Upload>("admin/poses/" + row.id, "PATCH", changes);
       setRows(previous => previous.map(item => item.id === row.id ? updated : item));
+      setMessage("Saved changes to " + updated.title);
     });
   }
 
@@ -108,6 +109,9 @@ function Editor() {
           {preview && <img alt="Selected pose" src={preview} />}
           <label>Title<input name="title" required maxLength={80} /></label>
           <label>Camera tip<textarea name="tip" required maxLength={300} /></label>
+          <label>Search description
+            <textarea name="description" maxLength={500} placeholder="e.g. passport, formal suit, white background" />
+          </label>
           <label>Collection and style
             <select name="path" defaultValue="Couples/Selfies">
               {categories.map(category => (
@@ -135,6 +139,16 @@ function Editor() {
           <div><strong>{row.title}</strong><p>{row.path.replace("/", " · ")} · {row.published ? "Live" : "Hidden"}</p></div>
           <button disabled={busy} onClick={() => update(row, { featured: !row.featured })}>{row.featured ? "Unfeature" : "Feature"}</button>
           <button disabled={busy} onClick={() => update(row, { published: !row.published })}>{row.published ? "Hide" : "Publish"}</button>
+          <details className="upload-keywords">
+            <summary>Edit search description</summary>
+            <form onSubmit={event => {
+              event.preventDefault();
+              update(row, { description: String(new FormData(event.currentTarget).get("description")).trim() });
+            }}>
+              <textarea aria-label="Search description" name="description" defaultValue={row.description} maxLength={500} />
+              <button disabled={busy}>Save keywords</button>
+            </form>
+          </details>
         </article>
       ))}
       </div>

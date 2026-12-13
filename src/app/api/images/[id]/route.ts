@@ -3,7 +3,7 @@ import { bucket, validId } from "@/lib/uploads";
 
 export async function GET(request: Request, { params }: RouteContext<"/api/images/[id]">) {
   const { id } = await params;
-  if (!validId.test(id) || !configured()) return failure("Image unavailable.", 404);
+  if (!validId.test(id.replace(/-(cutout|outline)$/, "")) || !configured()) return failure("Image unavailable.", 404);
   const key = id + ".webp";
   // Storage policies allow anonymous reads only for published poses.
   let result = await backend().storage.from(bucket).download(key);

@@ -24,15 +24,16 @@ export async function POST(request: Request) {
   const photo = form.get("photo");
   const title = String(form.get("title") ?? "").trim();
   const tip = String(form.get("tip") ?? "").trim();
+  const description = String(form.get("description") ?? "").trim();
   const path = form.get("path");
   const tags = form.getAll("tags");
-  if (!title || title.length > 80 || !tip || tip.length > 300 ||
+  if (description.length > 500 || !title || title.length > 80 || !tip || tip.length > 300 ||
       !categories.some(c => c.subcategories.some(s => path === c.name + "/" + s)) ||
       tags.length > poseTags.length || !tags.every(t => poseTags.includes(t as PoseTag)))
     return failure("Check the pose details.");
   const bytes = await validatePhoto(photo);
   if (bytes instanceof Response) return bytes;
-  const row = { id: crypto.randomUUID(), title, tip, path, tags,
+  const row = { id: crypto.randomUUID(), title, tip, description, path, tags,
     featured: form.has("featured"), published: true };
   const storage = client.storage.from(bucket);
   const key = row.id + ".webp";

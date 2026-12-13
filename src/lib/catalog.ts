@@ -3,6 +3,7 @@ import { makePose, type PosePathKey, type PoseTag } from "./poses";
 export type Upload = {
   id: string;
   title: string;
+  description: string;
   tip: string;
   path: PosePathKey;
   tags: PoseTag[];
@@ -15,7 +16,7 @@ export function toPose(row: Upload) {
   return makePose({
     id: "upload-" + row.id,
     title: row.title,
-    description: row.tip,
+    description: [row.description, row.tip].join(" "),
     tip: row.tip,
     paths: [row.path],
     tags: row.tags,

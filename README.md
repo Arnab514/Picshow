@@ -37,6 +37,14 @@ Run [builtins.sql](./supabase/builtins.sql) once after the existing library and 
 - Use original photo keeps text edits. Reset and publish original removes the override, including a replacement image, and restores the shipped entry.
 - The original Unsplash files and bundled guides stay intact. Replacement images use the private pose-library bucket. Only live replacements are served to visitors. After saving, refresh the homepage to load changes.
 
+## Search descriptions and new guided poses
+
+Run [guided-poses.sql](./supabase/guided-poses.sql) after [builtins.sql](./supabase/builtins.sql) and before deploying the new version. The script adds search descriptions to existing uploads and lets the gallery serve saved guides for live poses.
+
+- **Uploads** supports a search description on the new photo form and an **Edit search description** action on each existing photo. Add words for details people might search for, such as clothing, locations or props. Titles, camera tips, tags and collection names still work for uploaded photos.
+- **Built-in poses > Add pose with camera guide** creates an additional library entry. Choose a clear photo, review the cutout and outline, enter a title and posing tip, and select one or more collections. Save as Live to publish or Hidden to review later.
+- The admin browser generates the guide with MediaPipe. If no person is detected, choose a clearer photo. The server stores all three images in the private storage bucket. The database stores their placement and search details. Visitors open the saved guide directly. Original bundled images stay unchanged.
+
 ## Camera
 
 - The guide can be an outline, the person only, or the full photo, each with its own visibility.

@@ -59,3 +59,11 @@
 .builtins footer p { width: 100%; color: #9f3029; }
 .builtins fieldset button:not([value=save]) { background: var(--paper-deep); color: var(--green); }
 .builtins fieldset button[value=trash] { color: #9f3029; }
+
+.add-guided { padding: 12px 20px; width: 100%; margin-bottom: 16px; background: var(--green); color: white; border-radius: 24px; }
+.upload-keywords { width: 100%; cursor: pointer; }
+.upload-keywords textarea { margin-bottom: 10px; }
+.builtins .guide-preview figure { flex: 1; min-width: 0; text-align: center; font-size: 13px; }
+.builtins .guide-preview img { width: 100%; height: 165px; object-fit: contain; border-radius: 12px; background: var(--green-dark); margin-bottom: 6px; }
+.builtins fieldset { min-width: 0; }
+.builtins fieldset label { min-width: 0; }

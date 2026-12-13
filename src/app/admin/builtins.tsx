@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { applyEdit, original, type Edit } from "@/lib/builtins";
+import type { PoseGuide } from "@/lib/pose-guide";
 import { optimize } from "@/lib/optimize";
 import { categories, matchesSearch, poses, poseTags } from "@/lib/poses";
 
@@ -17,7 +18,9 @@ export function Builtins() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState("");
+  const [image, setImage] = useState<File>();
+  const [ready, setReady] = useState<{ photo: Blob; url: string; guide: PoseGuide }>();
+  const [processingError, setProcessingError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [useOriginal, setUseOriginal] = useState(false);
@@ -32,18 +35,52 @@ export function Builtins() {
   useEffect(() => {
     if (selected) dialog.current?.showModal();
   }, [selected]);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function chooseImage(next?: File) {
+    setImage(next);
+    setReady(undefined);
+    setProcessingError("");
+    setError("");
+    setUseOriginal(false);
+  }
+
+  useEffect(() => {
+    if (!image) return;
+    let active = true;
+    let url = "";
+    async function prepare(file: File) {
+      const photo = await optimize(file);
+      if (!active) return;
+      url = URL.createObjectURL(photo);
+      const { createGuide } = await import("@/lib/pose-cutout");
+      const guide = await createGuide(url);
+      if (!guide.cutout || !guide.outline)
+        throw new Error("No guide produced. Check your connection or choose a clearer photo of a person.");
+      if (active) setReady({ photo, url, guide });
+    }
+    prepare(image).catch(reason => {
+      if (active) setProcessingError(reason instanceof Error ? reason.message : "Cannot prepare the guide.");
+    });
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [image]);
 
   const edits = new Map(rows?.map(row => [row.id, row]));
-  const items = poses.map(source => {
+  const additions = (rows ?? []).filter(row => row.id.startsWith("library-"));
+  const items = [...additions.map(details => ({ details, pose: applyEdit(undefined, details) })),
+    ...poses.map(source => {
     const row = edits.get(source.id);
     return { details: row ?? original(source), pose: row ? applyEdit(source, row) : source };
-  }).filter(({ details: d, pose }) =>
+  })].filter(({ details: d, pose }) =>
     (filter === "all" ? d.state !== "trash" : filter === "edited" ? d.version && d.state !== "trash" : d.state === filter) &&
     (!category || pose.paths.some(p => p.category === category)) &&
     (!query.trim() || matchesSearch(pose, query) || pose.id.includes(query.toLowerCase()))
   );
   const source = poses.find(p => p.id === selected?.id);
+
+  const creating = selected?.id === "new";
+  const current = selected && !creating ? applyEdit(source, selected) : undefined;
+  const shownPhoto = image ? ready?.url : useOriginal ? source?.image : current?.image;
+  const guide = image ? ready?.guide : useOriginal ? source?.guide : current?.guide;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,11 +100,19 @@ export function Builtins() {
     setBusy(true);
     setError("");
     try {
-      const image = file.current?.files?.[0];
-      if (image && action !== "reset") data.set("photo", await optimize(image), "pose.webp");
-      else if (useOriginal) data.set("originalPhoto", "yes");
+      if (image && action !== "reset") {
+        if (!ready) throw new Error("Wait for the cutout and outline.");
+        const { ratio, box, cutout, outline } = ready.guide;
+        data.set("photo", ready.photo, "pose.webp");
+        data.set("guide", JSON.stringify({ ratio, box }));
+        for (const [key, url] of [["cutout", cutout], ["outline", outline]] as const) {
+          if (!url) throw new Error("Missing guide.");
+          data.set(key, await (await fetch(url)).blob(), key + ".webp");
+        }
+      } else if (useOriginal) data.set("originalPhoto", "yes");
       const { edit, warning } = await api<Result>("admin/builtins", "POST", data);
-      setRows(current => [...(current ?? []).filter(r => r.id !== selected.id), ...(edit ? [edit] : [])]);
+      setRows(current => [...(edit ? [edit] : []), ...(current ?? []).filter(r => r.id !== selected.id)]);
+      if (creating) { setCategory(""); setFilter("all"); setQuery(""); }
       dialog.current?.close();
       setMessage(warning || (edit ? "Saved " + edit.title + " (" + edit.state + ")." : "Original pose restored."));
     } catch (reason) {
@@ -79,6 +124,11 @@ export function Builtins() {
 
   return (
     <section className="builtins">
+      <button className="add-guided" disabled={!rows} onClick={() => {
+        chooseImage();
+        setSelected({ id: "new", version: "", title: "", tip: "", description: "",
+          tags: [], paths: [], photo_id: null, featured: false, state: "live" });
+      }}>+ Add pose with camera guide</button>
       <div className="builtin-tools">
         <input type="search" aria-label="Find built-in poses" placeholder="Search poses, places or styles"
           value={query} onChange={e => setQuery(e.target.value)} />
@@ -95,11 +145,11 @@ export function Builtins() {
         </select>
       </div>
       <p role="status">{message || (rows ? "Select a photo to edit it." : "Loading changes...")}</p>
-      <p>{items.length} of {poses.length} built-in poses</p>
+      <p>{items.length} of {poses.length + additions.length} built-in poses</p>
       <div className="builtin-grid">
         {items.map(({ details, pose }) => (
           <button key={pose.id} disabled={!rows} onClick={() => {
-            setError(""); setUseOriginal(false); setPreview(""); setSelected(details);
+            chooseImage(); setSelected(details);
           }}>
             <img loading="lazy" src={pose.thumb} alt="" />
             <strong>{pose.title}</strong>
@@ -108,28 +158,35 @@ export function Builtins() {
         ))}
       </div>
       <dialog ref={dialog} aria-labelledby="edit-heading" onCancel={e => { if (busy) e.preventDefault(); }}
-        onClose={() => { setSelected(undefined); setPreview(""); }}>
-        {selected && source && (
+        onClose={() => { setSelected(undefined); chooseImage(); }}>
+        {selected && (
           <form onSubmit={save}>
             <fieldset disabled={busy}>
-              <h2 id="edit-heading">Edit built-in pose</h2>
-              <img src={preview || (useOriginal ? source.image : applyEdit(source, selected).image)} alt="Pose preview" />
-              <label>Replace photo
-                <input type="file" ref={file} accept="image/jpeg,image/png,image/webp" onChange={e => {
-                  const next = e.target.files?.[0];
-                  setPreview(next ? URL.createObjectURL(next) : "");
-                  setUseOriginal(false);
-                }} />
+              <h2 id="edit-heading">{creating ? "Add a guided pose" : "Edit built-in pose"}</h2>
+              {creating && <p>Choose a photo you can publish. Check the cutout and outline before saving.</p>}
+              <label>{creating ? "Pose photo" : "Replace photo"}
+                <input type="file" ref={file} required={creating} accept="image/jpeg,image/png,image/webp"
+                  onChange={e => chooseImage(e.target.files?.[0])} />
               </label>
-              {(preview || selected.photo_id) && <button type="button" onClick={() => {
+              {image && !ready && <p role="status">{processingError || "Preparing cutout and outline..."}</p>}
+              {shownPhoto && <div className="guide-preview">
+                <figure><img src={shownPhoto} alt="Pose preview" /><figcaption>Photo</figcaption></figure>
+                {guide?.cutout && <figure><img src={guide.cutout} alt="Cutout" /><figcaption>Cutout</figcaption></figure>}
+                {guide?.outline && <figure><img src={guide.outline} alt="Outline" /><figcaption>Outline</figcaption></figure>}
+              </div>}
+              {image && !creating && <button type="button" onClick={() => {
                 if (file.current) file.current.value = "";
-                setPreview(""); setUseOriginal(true);
+                chooseImage();
+              }}>Cancel replacement</button>}
+              {source && selected.photo_id && <button type="button" onClick={() => {
+                if (file.current) file.current.value = "";
+                chooseImage(); setUseOriginal(true);
               }}>Use original photo</button>}
               <label>Title<input name="title" required maxLength={100} defaultValue={selected.title} /></label>
               <label>Camera tip<textarea name="tip" required maxLength={400} defaultValue={selected.tip} /></label>
               <label>Search description<textarea name="description" maxLength={500} defaultValue={selected.description} /></label>
-              <details>
-                <summary>Collections and styles</summary>
+              <details open={creating || undefined}>
+                <summary>Collections and styles (choose at least one)</summary>
                 {categories.map(c => <section key={c.name}>
                   <strong>{c.name}</strong>
                   <div>{c.subcategories.map(s => {
@@ -150,10 +207,10 @@ export function Builtins() {
               <footer>
                 {error && <p role="alert">{error}</p>}
                 <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
-                <button type="submit" value="save">{busy ? "Saving..." : selected.state === "trash" ? "Restore" : "Save changes"}</button>
+                <button type="submit" value="save" disabled={!!image && !ready}>{busy ? "Saving..." : creating ? "Save pose" : selected.state === "trash" ? "Restore" : "Save changes"}</button>
               </footer>
-              {selected.version && <button type="submit" value="reset" formNoValidate>Reset and publish original</button>}
-              {selected.state !== "trash" && <button type="submit" value="trash">Move to trash</button>}
+              {source && selected.version && <button type="submit" value="reset" formNoValidate>Reset and publish original</button>}
+              {!creating && selected.state !== "trash" && <button type="submit" value="trash">Move to trash</button>}
             </fieldset>
           </form>
         )}

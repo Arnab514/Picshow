@@ -1,10 +1,10 @@
 import { adminClient, failure, guard, json } from "@/lib/supabase";
-import { bucket } from "@/lib/uploads";
-import { pathOptions, type Edit } from "@/lib/builtins";
+import { bucket, validId } from "@/lib/uploads";
+import { pathOptions, type Edit, type Geometry } from "@/lib/builtins";
 import { poses, poseTags } from "@/lib/poses";
 import { validatePhoto } from "@/lib/validate-photo";
 
-const setup = "Check admin access and run supabase/builtins.sql in Supabase.";
+const setup = "Check admin access and run supabase/builtins.sql and supabase/guided-poses.sql in Supabase.";
 const conflict = "This pose changed elsewhere. Reload before editing it again.";
 
 export async function GET() {
@@ -20,23 +20,41 @@ function strings<T extends string>(form: FormData, field: string, options: T[]) 
   return values as T[];
 }
 
+function geometry(value: FormDataEntryValue | null): Geometry | null {
+  if (typeof value !== "string") return null;
+  try {
+    const { ratio, box: { x, y, w, h } } = JSON.parse(value);
+    if (![ratio, x, y, w, h].every(Number.isFinite) || ratio <= 0 || ratio > 1440 ||
+        x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.00001 || y + h > 1.00001)
+      return null;
+    return { ratio, box: { x, y, w, h } };
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   const denied = guard(request, 4 * 1024 ** 2);
   if (denied) return denied;
   const client = await adminClient();
   if (!client) return failure("Admin access required.", 403);
   const form = await request.formData().catch(() => null);
-  const source = poses.find(p => p.id === form?.get("id"));
-  if (!form || !source) return failure("Unknown built-in pose.");
-  const id = source.id;
+  if (!form) return failure("Invalid form.");
+  const creating = form.get("id") === "new";
+  const id = creating ? "library-" + crypto.randomUUID() : String(form.get("id"));
+  const custom = id.startsWith("library-") && validId.test(id.slice(8));
+  if (!custom && !poses.some(p => p.id === id)) return failure("Unknown built-in pose.");
+  if (custom && (form.has("reset") || form.has("originalPhoto")))
+    return failure("This pose has no bundled original.");
   const table = client.from("builtin_edits");
-  const found = await table.select("*").eq("id", id).maybeSingle();
+  const found = creating ? { data: null, error: null } : await table.select("*").eq("id", id).maybeSingle();
   if (found.error) return failure(setup, 503);
   const old: Edit | null = found.data;
+  if (!creating && custom && !old) return failure("Pose not found.", 404);
   if ((old?.version ?? "") !== form.get("version")) return failure(conflict, 409);
   const storage = client.storage.from(bucket);
   const remove = async (key: string) => {
-    const { error } = await storage.remove([key + ".webp"]);
+    const { error } = await storage.remove(["", "-cutout", "-outline"].map(suffix => key + suffix + ".webp"));
     return error ? "Saved, but the previous file needs manual cleanup in Storage." : "";
   };
 
@@ -59,15 +77,35 @@ export async function POST(request: Request) {
 
   const photo = form.get("photo");
   let photo_id = form.has("originalPhoto") ? null : old?.photo_id ?? null;
+  let guide = photo_id ? old?.guide ?? null : null;
+  if (creating && (!photo || state === "trash")) return failure("Choose a photo and visibility.");
   if (photo) {
     const bytes = await validatePhoto(photo);
     if (bytes instanceof Response) return bytes;
+    const files = [{ suffix: "", bytes }];
+    guide = geometry(form.get("guide"));
+    if (custom || form.has("guide")) {
+      if (!guide) return failure("A valid camera guide is required.");
+      for (const part of ["cutout", "outline"]) {
+        const asset = await validatePhoto(form.get(part));
+        if (asset instanceof Response) return asset;
+        files.push({ suffix: "-" + part, bytes: asset });
+      }
+    }
     photo_id = crypto.randomUUID();
-    const upload = await storage.upload(photo_id + ".webp", bytes, { contentType: "image/webp" });
-    if (upload.error) return failure("Check the pose-library bucket and admin upload policy. Sign in again if your role changed.", 502);
+    const uploaded: string[] = [];
+    for (const file of files) {
+      const key = photo_id + file.suffix + ".webp";
+      const upload = await storage.upload(key, file.bytes, { contentType: "image/webp" });
+      if (upload.error) {
+        if (uploaded.length) await storage.remove(uploaded);
+        return failure("Check the pose-library bucket and admin upload policy. Sign in again if your role changed.", 502);
+      }
+      uploaded.push(key);
+    }
   }
   const edit: Edit = {
-    id, title, tip, description, paths, tags, state, photo_id,
+    id, title, tip, description, paths, tags, state, photo_id, guide,
     featured: form.has("featured"), version: crypto.randomUUID(),
   };
   const result = old

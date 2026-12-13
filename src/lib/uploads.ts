@@ -4,7 +4,7 @@ import type { Upload } from "./catalog";
 
 export const bucket = "pose-library";
 export const validId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
-export const fields = "id,title,tip,path,tags,published,featured";
+export const fields = "id,title,tip,description,path,tags,published,featured";
 
 export async function fetchUploads(client: SupabaseClient, includeHidden = false) {
   const rows: Upload[] = [];
