@@ -93,7 +93,8 @@ export async function identity() {
 export function profile(user: User) {
   return {
     id: user.id, email: user.email, admin: user.app_metadata.posely_admin === true,
-    name: String(user.user_metadata.display_name || user.user_metadata.full_name || user.user_metadata.name || "").trim().slice(0, 80),
+    name: [user.user_metadata.display_name, user.user_metadata.full_name, user.user_metadata.name]
+      .find(value => typeof value === "string" && value.trim())?.trim().slice(0, 80) ?? "",
   };
 }
 

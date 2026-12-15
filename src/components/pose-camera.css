@@ -720,3 +720,17 @@
     flex-wrap: wrap;
   }
 }
+
+/* Keep the title and favourite accessible beside the orientation control. */
+.cam:focus { outline: none; }
+@media (max-width: 480px), (orientation: landscape) {
+  .cam-top { gap: 5px; }
+  .cam-top-actions { gap: 4px; }
+  .cam-orient { width: 44px; padding: 0; justify-content: center; }
+  .cam-orient span { display: none; }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .cam-top { padding-inline: 6px; gap: 3px; }
+  .cam-top-actions { gap: 2px; }
+  .cam-top .cam-icon, .cam-orient { width: 40px; }
+}

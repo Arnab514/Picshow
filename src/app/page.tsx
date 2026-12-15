@@ -12,49 +12,24 @@ import {
   Camera,
   Check,
   Heart,
-  LogOut,
+  ChevronDown,
+  Search,
   MoveUpRight,
   Sparkles,
 } from "lucide-react";
 import { AuthModal } from "@/components/auth-modal";
-import { PoseCamera } from "@/components/pose-camera";
 import { PoseLibrary, type LibraryView } from "@/components/pose-library";
 import { PwaInstall } from "@/components/pwa-install";
-import type { CameraPose } from "@/lib/pose-guide";
-import { track } from "@/lib/activity";
-import { logout, useAccount } from "@/lib/api";
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-}
+import { initials } from "@/lib/initials";
+import { useAccount } from "@/lib/api";
 
 export default function Home() {
   const [view, setView] = useState<LibraryView>("Explore");
   // Bumped to clear the library's search and filters from outside it.
   const [libraryKey, setLibraryKey] = useState(0);
-  const [camera, setCamera] = useState<{
-    pose: CameraPose;
-    morePoses: CameraPose[];
-  } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const user = useAccount()?.user;
   const [accountMessage, setAccountMessage] = useState("");
-
-  async function signOut() {
-    try {
-      await logout();
-      setAccountMessage("");
-    } catch (error) {
-      setAccountMessage(
-        error instanceof Error ? error.message : "Couldn't sign out. Try again.",
-      );
-    }
-  }
 
   function scrollToPoses() {
     document.getElementById("pose-library")?.scrollIntoView({
@@ -89,17 +64,11 @@ export default function Home() {
         <div className="header-actions">
           <PwaInstall />
           {user ? (
-            <button
-              aria-label={`Sign out ${displayName}`}
-              className="account-pill"
-              onClick={signOut}
-              title="Sign out"
-              type="button"
-            >
+            <Link href="/profile" className="account-pill" aria-label={`View profile for ${displayName}`}>
               <span className="account-avatar">{initials(displayName)}</span>
               <span className="account-name">{displayName}</span>
-              <LogOut aria-hidden="true" size={15} />
-            </button>
+              <ChevronDown aria-hidden="true" size={15} />
+            </Link>
           ) : (
             <button
               className="sign-in-button"
@@ -191,11 +160,6 @@ export default function Home() {
           onMessage={setAccountMessage}
           signedIn={!!user}
           onSignIn={() => setAuthOpen(true)}
-          onOpen={(pose, morePoses) => {
-            if (!user) return;
-            track("pose_open", pose.id);
-            setCamera({ pose, morePoses });
-          }}
           onViewChange={setView}
           view={view}
         />
@@ -263,9 +227,12 @@ export default function Home() {
         <button className={view === "Saved" ? "mobile-nav-active" : ""} onClick={() => openLibrary("Saved")} type="button">
           <Bookmark size={19} /><span>Saved</span>
         </button>
-        <button onClick={user ? signOut : () => setAuthOpen(true)} type="button">
-          <span className="mobile-user-icon">{user ? initials(displayName) : "＋"}</span>
-          <span>{user ? "Sign out" : "Sign in"}</span>
+        <button onClick={() => {
+          const input = document.querySelector<HTMLInputElement>(".lib-search input");
+          input?.focus({ preventScroll: true });
+          input?.scrollIntoView({ block: "center", behavior: "instant" });
+        }} type="button">
+          <Search size={19} /><span>Search</span>
         </button>
       </nav>
 
@@ -280,17 +247,6 @@ export default function Home() {
             ×
           </button>
         </div>
-      )}
-      {camera && user && (
-        <PoseCamera
-          morePoses={camera.morePoses}
-          onClose={() => setCamera(null)}
-          onPoseChange={(pose) => {
-            track("pose_open", pose.id);
-            setCamera({ ...camera, pose });
-          }}
-          pose={camera.pose}
-        />
       )}
       {authOpen && <AuthModal signedIn={!!user} onClose={() => setAuthOpen(false)} />}
     </div>

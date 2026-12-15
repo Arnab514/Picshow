@@ -2,7 +2,8 @@
 /* eslint-disable @next/next/no-img-element -- photos come from many remote hosts */
 
 import "./pose-library.css";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { PoseCamera } from "./pose-camera";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   ArrowUpRight,
   Bookmark,
@@ -47,10 +48,10 @@ const SEARCH_DELAY_MS = 700;
 
 type PoseLibraryProps = {
   signedIn: boolean;
-  onSignIn: () => void;
+  onSignIn?: () => void;
   view: LibraryView;
-  onViewChange: (view: LibraryView) => void;
-  onOpen: (pose: CameraPose, morePoses: CameraPose[]) => void;
+  onViewChange?: (view: LibraryView) => void;
+  profile?: boolean;
   onMessage: (message: string) => void;
 };
 
@@ -58,9 +59,16 @@ export function PoseLibrary({
   signedIn, onSignIn,
   view,
   onViewChange,
-  onOpen,
+  profile = false,
   onMessage,
 }: PoseLibraryProps) {
+  const [camera, setCamera] = useState<{ pose: CameraPose; morePoses: CameraPose[] } | null>(null);
+  const onOpen = useCallback((pose: CameraPose, morePoses: CameraPose[]) => {
+    if (!signedIn) return;
+    track("pose_open", pose.id);
+    setCamera({ pose, morePoses });
+  }, [signedIn]);
+
   const [resume, setResume] = useState<ReturnPoint | null>(null);
   const savedPoses = useFavorites();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -119,10 +127,12 @@ export function PoseLibrary({
   }, [savedPoses, catalog, audience]);
   const query = search.trim();
   const searching = query.length > 0;
-  const searchesWeb = audience === "All" && query.length >= 3;
+  const searchesWeb = !profile && audience === "All" && query.length >= 3;
   const webResults = web?.query === query ? web : null;
 
   const shown = useMemo<CameraPose[]>(() => {
+    if (profile) return favorites.filter(pose =>
+      !query || [pose.title, pose.tip].join(" ").toLowerCase().includes(query.toLowerCase()));
     if (searching) return catalog.filter((pose) => matchesSearch(pose, query));
     if (view === "Saved") return favorites;
     return catalog.filter(
@@ -135,7 +145,7 @@ export function PoseLibrary({
           )) &&
         (!tag || pose.tags.includes(tag)),
     );
-  }, [catalog, favorites, query, searching, subcategory, tag, view]);
+  }, [catalog, favorites, profile, query, searching, subcategory, tag, view]);
 
   useEffect(() => {
     if (!searchesWeb || webResults) return;
@@ -175,7 +185,7 @@ export function PoseLibrary({
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (event.key !== "/" || target.closest("input, textarea, [role=dialog]")) {
+      if (document.querySelector(".cam") || event.key !== "/" || target.closest("input, textarea, [role=dialog]")) {
         return;
       }
       event.preventDefault();
@@ -221,7 +231,7 @@ export function PoseLibrary({
     setSubcategory(section);
     document.getElementById("pose-library")?.scrollIntoView();
     setTag(null);
-    onViewChange(next);
+    onViewChange?.(next);
   }
 
   function requireSignIn(id: string) {
@@ -230,16 +240,16 @@ export function PoseLibrary({
     const point = { id, view, search, subcategory, tag, audience, limit, web: webResults,
       top: window.scrollY };
     rememberPoint(point);
-    onSignIn();
+    onSignIn?.();
     return true;
   }
 
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || profile) return;
     const frame = requestAnimationFrame(() => {
       const point = takeReturnPoint();
       if (!point) return;
-      onViewChange(point.view);
+      onViewChange?.(point.view);
       setSearch(point.search);
       setSubcategory(point.subcategory);
       setTag(point.tag);
@@ -249,7 +259,7 @@ export function PoseLibrary({
       setResume(point);
     });
     return () => cancelAnimationFrame(frame);
-  }, [signedIn, onViewChange]);
+  }, [signedIn, onViewChange, profile]);
 
   useEffect(() => {
     if (!signedIn || !resume || (!changes && !unavailable)) return;
@@ -355,11 +365,14 @@ export function PoseLibrary({
   return (
     <section className="library-section" id="pose-library">
       <div className="lib-heading">
+        {profile ? <><h2>Saved <em>poses</em></h2>
+          <p>{unavailable ? "Could not load all saved poses." : !changes ? "Loading saved poses..." :
+            favorites.length + (favorites.length === 1 ? " pose" : " poses") + " saved in this browser."}</p></> : <>
         <h2>
           Explore the <em>pose library.</em>
         </h2>
         <p>{unavailable ? "Library changes unavailable. Refresh to retry." : !changes ?
-          "Loading the library..." : "Pick a collection or search " + catalog.length + " poses."}</p>
+          "Loading the library..." : "Pick a collection or search " + catalog.length + " poses."}</p></>}
       </div>
 
       <div className="lib-search-row">
@@ -373,11 +386,11 @@ export function PoseLibrary({
         >
           <Search aria-hidden="true" size={19} />
           <input
-            aria-label="Search poses"
+            aria-label={profile ? "Search saved poses" : "Search poses"}
             enterKeyHint="search"
             maxLength={80}
             onChange={(event) => changeSearch(event.target.value)}
-            placeholder="Couple selfie, Kashmir, saree…"
+            placeholder={profile ? "Search your saved poses" : "Couple selfie, Kashmir, saree…"}
             ref={searchRef}
             type="text"
             value={search}
@@ -395,6 +408,7 @@ export function PoseLibrary({
             </button>
           )}
         </form>
+        {!profile && <>
         <button
           className="lib-upload"
           onClick={() => { if (!requireSignIn("personal")) fileRef.current?.click(); }}
@@ -410,8 +424,10 @@ export function PoseLibrary({
           ref={fileRef}
           type="file"
         />
+        </>}
       </div>
 
+      {!profile && <>
       <div className="lib-chips audience-filter" role="group" aria-label="Filter poses by audience">
         {["All", "Male", "Female"].map(option => (
           <button key={option} aria-pressed={audience === option} onClick={() => {
@@ -435,6 +451,7 @@ export function PoseLibrary({
           </button>
         </div>
       )}
+      </>}
       {exploring ? (
         <div className="collections">
           {collections.map(({ id: name, name: title, cover, section }) => {
@@ -455,7 +472,7 @@ export function PoseLibrary({
         </div>
       ) : (
         <>
-        {!searching && (
+        {!profile && !searching && (
           <div className="lib-filters">
             <h3 className="lib-group">{view === "All" ? "All poses" : current?.name ?? "Saved"} <span>{shown.length} poses</span></h3>
           {subcategories.length > 0 && (
@@ -503,7 +520,7 @@ export function PoseLibrary({
         </div>
       )}
 
-      {searching && shown.length > 0 && (
+      {!profile && searching && shown.length > 0 && (
         <h3 className="lib-group">
           From the Picshow library <span>{shown.length}</span>
         </h3>
@@ -520,7 +537,8 @@ export function PoseLibrary({
           Show more poses
         </button>
       )}
-      {!searching && shown.length === 0 && (
+      {profile && searching && !shown.length && changes && <p className="lib-empty">No saved poses match your search.</p>}
+      {!searching && !!changes && shown.length === 0 && (
         <div className="lib-empty">
           <h3>{view === "Saved" ? "Nothing saved yet" : "No poses match these filters"}</h3>
           <p>
@@ -534,7 +552,7 @@ export function PoseLibrary({
       {searching && audience !== "All" && (
         <p className="lib-note">{!shown.length && "No matching poses. "}Choose All to include web results.</p>
       )}
-      {searching && audience === "All" && (
+      {!profile && searching && audience === "All" && (
         <div aria-busy={searchesWeb && !webResults}>
           <div className="lib-group">
             <h3>From the web</h3>
@@ -578,6 +596,13 @@ export function PoseLibrary({
         </div>
       )}
         </>
+      )}
+      {signedIn && camera && (
+        <PoseCamera pose={camera.pose} morePoses={camera.morePoses}
+          saved={savedPoses.some(p => p.id === camera.pose.id)}
+          onFavorite={() => toggleFavorite(camera.pose)}
+          onClose={() => setCamera(null)}
+          onPoseChange={pose => onOpen(pose, camera.morePoses)} />
       )}
     </section>
   );

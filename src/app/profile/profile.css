@@ -1,0 +1,55 @@
+.profile-page main {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: clamp(22px, 5vw, 56px) 0 env(safe-area-inset-bottom);
+}
+.profile-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  padding: clamp(22px, 4vw, 44px);
+  border-radius: 26px;
+  background: var(--green);
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+.profile-initials {
+  display: grid;
+  place-items: center;
+  width: clamp(58px, 10vw, 96px);
+  aspect-ratio: 1;
+  background: var(--sage);
+  color: var(--green);
+  border-radius: 50%;
+  font: 500 clamp(22px, 4vw, 36px) Georgia, serif;
+}
+.profile-card .eyebrow { color: var(--sage); }
+.profile-page h1 {
+  margin: 5px 0;
+  font: 400 clamp(28px, 4vw, 46px)/1.1 Georgia, serif;
+  letter-spacing: -.035em;
+}
+.profile-card p { color: #e1e7de; font-size: 14px; }
+.profile-card button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 17px;
+  min-height: 44px;
+  border: 1px solid #ffffff60;
+  border-radius: 99px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.profile-card button:hover { background: #ffffff15; }
+.profile-page .library-section { padding-top: 36px; }
+.profile-page .lib-search-row { margin-bottom: 22px; }
+.profile-error { color: #9c3528; padding: 16px; }
+.profile-status { text-align: center; padding: 60px 16px; }
+.profile-status p { margin: 14px 0 24px; }
+@media (max-width: 800px) {
+  .profile-card { margin-inline: 18px; grid-template-columns: auto minmax(0, 1fr); gap: 16px; }
+  .profile-card button { grid-column: 1 / -1; }
+}

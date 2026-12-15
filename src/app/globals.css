@@ -167,8 +167,7 @@ input:focus-visible {
   color: var(--green);
 }
 
-.account-avatar,
-.mobile-user-icon {
+.account-avatar {
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -1057,8 +1056,8 @@ input:focus-visible {
   }
 
   .account-pill {
-    width: 37px;
-    height: 37px;
+    width: 44px;
+    height: 44px;
     padding: 3px;
     justify-content: center;
   }
@@ -1346,11 +1345,6 @@ input:focus-visible {
     font-weight: 700;
   }
 
-  .mobile-user-icon {
-    width: 19px;
-    height: 19px;
-    font-size: 9px;
-  }
 
   .auth-backdrop,
   .install-backdrop {

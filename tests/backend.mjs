@@ -24,7 +24,7 @@ const mock = createServer(async (req, res) => {
   const body = Buffer.concat(chunks);
   const url = new URL(req.url, env.SUPABASE_URL);
   const path = url.pathname;
-  const user = { id: "test", email: "test@example.com", app_metadata: { posely_admin: admin }, user_metadata: {} };
+  const user = { id: "test", email: "test@example.com", app_metadata: { posely_admin: admin }, user_metadata: { display_name: " ", full_name: "Amal Sen", name: "Amal" } };
   const session = { user, access_token: "mock-access", refresh_token: "mock-refresh", expires_in: url.searchParams.get("grant_type") === "pkce" ? 10 : 3600, token_type: "bearer" };
   const loggedIn = req.headers.authorization === "Bearer mock-access";
   function send(data, status = 200) {
@@ -207,7 +207,9 @@ try {
   assert.equal((await follow("callback?code=google&next=https://example.com", verifier.split(";")[0])).location, "/admin");
   assert.equal((await follow("callback?code=google")).location, "/?auth=google");
   const initialCookie = cookie;
-  assert.equal((await call("auth/session", 200)).user.admin, false);
+  const googleProfile = (await call("auth/session", 200)).user;
+  assert.equal(googleProfile.admin, false);
+  assert.equal(googleProfile.name, "Amal Sen");
   await call("activity", 201, activity);
   assert.notEqual(cookie, initialCookie);
   await call("admin/poses", 403, {});

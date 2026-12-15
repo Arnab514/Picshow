@@ -26,6 +26,8 @@ import {
   Flashlight,
   FlashlightOff,
   FlipHorizontal2,
+  Heart,
+  Share2,
   Images,
   Layers,
   Lightbulb,
@@ -180,6 +182,8 @@ function useGuide(pose: CameraPose) {
 }
 
 type PoseCameraProps = {
+  saved: boolean;
+  onFavorite: () => void;
   pose: CameraPose;
   /** Poses the user can switch to without leaving the camera. */
   morePoses: CameraPose[];
@@ -188,6 +192,7 @@ type PoseCameraProps = {
 };
 
 export function PoseCamera({
+  saved, onFavorite,
   pose,
   morePoses,
   onPoseChange,
@@ -196,7 +201,7 @@ export function PoseCamera({
   const screenRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const photoBlobRef = useRef<Blob | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const gestureRef = useRef<{
     distance: number;
@@ -289,11 +294,14 @@ export function PoseCamera({
   );
 
   useEffect(() => {
+    const previousFocus = document.activeElement;
+    screenRef.current?.focus({ preventScroll: true });
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
       releaseOrientation();
+      if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
     };
   }, []);
 
@@ -400,7 +408,10 @@ export function PoseCamera({
 
   // Phones may stop the camera while the app is in the background.
   const onVisible = useEffectEvent(() => {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") {
+      setCountdown(null);
+      return;
+    }
     if (streamRef.current?.getVideoTracks()[0]?.readyState === "ended") {
       restartCamera();
     }
@@ -412,6 +423,7 @@ export function PoseCamera({
   }, []);
 
   function switchCamera() {
+    setCountdown(null);
     setCameraError("");
     setNotice("");
     setCameraReady(false);
@@ -616,7 +628,7 @@ export function PoseCamera({
           setNotice("This browser couldn’t prepare the photo. Please try again.");
           return;
         }
-        photoBlobRef.current = blob;
+        setPhotoFile(new File([blob], `picshow-${Date.now()}.jpg`, { type: "image/jpeg" }));
         track("capture", pose.id);
         setPhoto(URL.createObjectURL(blob));
       },
@@ -648,30 +660,23 @@ export function PoseCamera({
   }
 
   function retake() {
-    photoBlobRef.current = null;
+    setPhotoFile(null);
     setSaveError("");
     setPhoto("");
   }
 
-  async function savePhoto() {
-    if (!photo || !photoBlobRef.current) return;
+  async function savePhoto(share = false) {
+    if (!photo || !photoFile) return;
     setSaveError("");
-    const name = `picshow-${Date.now()}.jpg`;
     try {
-      const file = new File([photoBlobRef.current], name, {
-        type: "image/jpeg",
-      });
-      if (
-        window.matchMedia("(pointer: coarse)").matches &&
-        navigator.canShare?.({ files: [file] })
-      ) {
-        await navigator.share({ files: [file] });
+      if (share) {
+        await navigator.share({ files: [photoFile] });
         track("share", pose.id);
         return;
       }
       const download = document.createElement("a");
       download.href = photo;
-      download.download = name;
+      download.download = photoFile.name;
       download.click();
       track("download", pose.id);
     } catch (error) {
@@ -680,19 +685,31 @@ export function PoseCamera({
     }
   }
 
-  const onEscape = useEffectEvent(() => {
-    if (photo) retake();
+  const onCameraKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.code === "Space" && cameraReady && !photo &&
+        !(event.target instanceof Element && event.target.closest("button, input, a, textarea"))) {
+      event.preventDefault();
+      pressShutter();
+      return;
+    }
+    if (event.key !== "Escape") return;
+    if (countdown !== null) setCountdown(null);
+    else if (photo) retake();
     else if (!document.fullscreenElement) onClose();
   });
   useEffect(() => {
     const listener = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onEscape();
+      onCameraKey(event);
     };
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
+  const nextPose = morePoses[(morePoses.findIndex(p => p.id === pose.id) + 1) % morePoses.length];
+
   function choosePose(next: CameraPose) {
+    setCountdown(null);
     setShowTip(true);
     setGuideHidden(false);
     onPoseChange(next);
@@ -731,6 +748,7 @@ export function PoseCamera({
       aria-modal="true"
       className={`cam${turned ? " is-turned" : ""}${photo ? " is-reviewing" : ""}`}
       ref={screenRef}
+      tabIndex={-1}
       role="dialog"
     >
       <header className="cam-top">
@@ -743,6 +761,17 @@ export function PoseCamera({
           <ArrowLeft size={20} />
         </button>
         <h2 className="cam-title">{pose.title}</h2>
+        {!pose.id.startsWith("own-") && (
+          <button className="cam-icon" type="button" onClick={onFavorite}
+            aria-label={saved ? "Remove pose from saved" : "Save pose"} aria-pressed={saved}>
+            <Heart size={19} fill={saved ? "currentColor" : "none"} />
+          </button>
+        )}
+        {photo && photoFile && navigator.canShare?.({ files: [photoFile] }) && (
+          <button className="cam-icon" aria-label="Share photo" onClick={() => savePhoto(true)} type="button">
+            <Share2 size={19} />
+          </button>
+        )}
         {!photo && (
           <div className="cam-top-actions">
             {torchAvailable && (
@@ -846,7 +875,7 @@ export function PoseCamera({
                 )}
               </div>
             )}
-            {cameraReady && showTip && (
+            {cameraReady && showTip && countdown === null && (
               <button
                 className="cam-tip"
                 onClick={() => setShowTip(false)}
@@ -937,7 +966,7 @@ export function PoseCamera({
             <button className="button button-outline" onClick={retake} type="button">
               <RotateCcw size={17} /> Retake
             </button>
-            <button className="button button-light" onClick={savePhoto} type="button">
+            <button className="button button-light" onClick={() => savePhoto()} type="button">
               <Download size={17} /> Save photo
             </button>
           </div>
@@ -1107,6 +1136,8 @@ export function PoseCamera({
             </button>
             <button
               aria-label={countdown === null ? "Take photo" : "Cancel timer"}
+              aria-keyshortcuts="Space"
+              title="Take photo (Space)"
               className={`cam-shutter${countdown === null ? "" : " is-counting"}`}
               disabled={!cameraReady}
               onClick={pressShutter}
@@ -1126,15 +1157,10 @@ export function PoseCamera({
               aria-label="Next pose"
               className="cam-next"
               disabled={morePoses.length < 2}
-              onClick={() => {
-                const index = morePoses.findIndex(
-                  (option) => option.id === pose.id,
-                );
-                choosePose(morePoses[(index + 1) % morePoses.length]);
-              }}
+              onClick={() => choosePose(nextPose)}
               type="button"
             >
-              <img alt="" src={pose.thumb} />
+              <img alt="" src={nextPose?.thumb ?? pose.thumb} />
               <span>Next</span>
             </button>
           </div>

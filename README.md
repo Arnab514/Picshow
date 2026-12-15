@@ -143,3 +143,7 @@ order by actions desc;
 ```
 
 Guests can try to open a pose or change local favourites. These events have a null user_id. A signed-in pose_open includes guide switches. Capture means a photo was created on the device. Download means the browser was asked to download it. Share means the share API resolved. Neither confirms a file reached the camera roll. Personal references use the ID personal. Activity is best-effort client telemetry and can be missing or duplicated. Do not use these counts for billing.
+
+## Profile names
+
+For existing installations with the profiles table, run `supabase/profile-names.sql` once in the Supabase SQL Editor. Fresh installs use `supabase/schema.sql`. Google names can arrive as full_name or name. Blank profiles are filled from Auth metadata without overwriting existing names.
