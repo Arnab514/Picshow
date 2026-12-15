@@ -9,7 +9,7 @@ export async function api<T>(path: string, method = "GET", payload?: FormData | 
   const multipart = payload instanceof FormData;
   const response = await fetch("/api/" + path, {
     method, cache: "no-store",
-    headers: { "x-posely": "1", ...(multipart || !payload ? {} : { "Content-Type": "application/json" }) },
+    headers: { "x-picshow": "1", ...(multipart || !payload ? {} : { "Content-Type": "application/json" }) },
     body: multipart ? payload : JSON.stringify(payload),
   });
   const result = await response.json().catch(() => null);
@@ -18,7 +18,7 @@ export async function api<T>(path: string, method = "GET", payload?: FormData | 
 }
 
 export function accountChanged() {
-  window.dispatchEvent(new Event("posely-account"));
+  window.dispatchEvent(new Event("picshow-account"));
 }
 
 export async function logout() {
@@ -39,11 +39,11 @@ export function useAccount() {
       });
     }
     load();
-    window.addEventListener("posely-account", load);
+    window.addEventListener("picshow-account", load);
     window.addEventListener("focus", load);
     return () => {
       version++;
-      window.removeEventListener("posely-account", load);
+      window.removeEventListener("picshow-account", load);
       window.removeEventListener("focus", load);
     };
   }, []);

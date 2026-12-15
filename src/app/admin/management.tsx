@@ -90,7 +90,7 @@ export function Categories({ directory, onChange }: { directory: Directory; onCh
 export async function deletePose(id: string, title: string, version?: string) {
   const bundled = version !== undefined && !id.startsWith("library-");
   const detail = bundled
-    ? "This removes it from Posely and deletes replacement files. The original source stays unchanged."
+    ? "This removes it from Picshow and deletes replacement files. The original source stays unchanged."
     : "This deletes the photo and any guide files.";
   if (!confirm("Permanently delete " + title + "? " + detail + " This cannot be undone.")) return;
   return api<{ pending: boolean }>("admin/delete-pose", "DELETE", { id, version, confirm: "delete" });

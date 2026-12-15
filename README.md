@@ -1,6 +1,6 @@
-# Posely
+# Picshow
 
-Posely is a mobile-first pose guide: find a pose, line it up over the live camera, and follow a pose-specific tip. The guide never appears in the captured photo. Photos are captured and saved or shared from the user's device; this app does not upload them.
+Picshow is a mobile-first pose guide: find a pose, line it up over the live camera, and follow a pose-specific tip. The guide never appears in the captured photo. Photos are captured and saved or shared from the user's device; this app does not upload them.
 
 ## Finding a pose
 
@@ -21,7 +21,7 @@ set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
 where id = 'YOUR-ADMIN-UUID'::uuid;
 ```
 
-3. Restart the dev server after setting the environment variables. Sign out and back in to refresh the role. Open [Manage library](/admin) from the site footer.
+3. Restart the dev server after setting the environment variables. Sign out and back in to refresh the role. Open [/admin](/admin) directly.
 4. Choose an image you can publish, add a title and a camera tip, and select a collection and tags. **Couples / Selfies** also populates the Couple selfies card. Refresh the homepage to see changes.
 
 Featuring moves an upload ahead of other results. Hiding removes it from browsing and search. After the private image migration, only admins can fetch hidden photos. Previously downloaded copies or cached public URLs may remain available. Built-in poses use the dashboard described below. To revoke access set the flag to false and refresh sessions. Existing tokens can retain access until expiry.
@@ -84,11 +84,10 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
 2. Run [schema.sql](./supabase/schema.sql) once in the Supabase SQL Editor. Complete **Admin setup** above for storage and library tables.
-3. Enable email/password sign-in. If email confirmation is enabled, edit **Authentication > Email Templates > Confirm signup**. Replace the default confirmation link with this code template so the user can finish registration inside Posely. See [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates).
+3. Enable email/password sign-in and **Confirm email**. Keep the default **Confirm signup** link under Authentication > Email Templates. A custom template should include the following [confirmation link](https://supabase.com/docs/guides/auth/auth-email-templates).
 
 ```html
-<p>Enter this code in Posely to confirm your email</p>
-<p><strong>{{ .Token }}</strong></p>
+<a href="{{ .ConfirmationURL }}">Confirm my Picshow account</a>
 ```
 
 4. Remove the previous `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` variables. Redeploy and sign in again. Previous builds may still contain public values. Retire outdated deployments if needed. Local sessions from the browser SDK are not reused.
@@ -102,9 +101,26 @@ Create a free key at [pexels.com/api](https://www.pexels.com/api/), add it to `.
 
 ## PWA and mobile
 
-The app includes a web manifest, installable SVG icons, an Apple home-screen icon, and a service worker that caches the home page and app assets for offline navigation. Browsers show their own install prompt when supported; iOS users can use Safari's **Share → Add to Home Screen**. Deploy over HTTPS for camera access, service workers, and PWA installation. The service worker cache is versioned so installed copies can replace stale cached app assets after an update.
+The shared logo source is `src/app/icon.svg`. Run `node scripts/icons.mjs` after changing it to regenerate the favicon, Apple and Android assets. The app includes a web manifest, installable PNG icons, an Apple home-screen icon, and a service worker that caches the home page and app assets for offline navigation. Browsers show their own install prompt when supported; iOS users can use Safari's **Share → Add to Home Screen**. Deploy over HTTPS for camera access, service workers, and PWA installation. The service worker cache is versioned so installed copies can replace stale cached app assets after an update.
 
 The app uses browser camera APIs, so test on physical iOS and Android devices before release. Camera zoom uses the phone's camera zoom when the browser exposes it, and falls back to digital zoom otherwise. Pinch gestures are handled inside the camera preview rather than zooming the page; page zoom remains available elsewhere for accessibility. Flashlight control is shown only when supported by the active camera and browser. Browsers cannot display the full native camera app UI inside a web page, and camera controls vary by device.
+
+## Email confirmation and Google sign-in
+
+1. In Supabase > Authentication > URL Configuration set Site URL to `https://your-production-domain.example`. Add these exact entries to [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls). The last two are for local development.
+
+   - `https://your-production-domain.example/api/auth/confirm`
+   - `https://your-production-domain.example/api/auth/callback`
+   - `http://localhost:3000/api/auth/confirm`
+   - `http://localhost:3000/api/auth/callback`
+
+2. In Supabase > Authentication > Sign In / Providers > Google, copy the callback URL. It normally looks like `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. In [Google Auth Platform](https://console.cloud.google.com/auth/overview) select the project and set up Branding, Audience (External for a public app) and Data Access. Use openid, userinfo.email and userinfo.profile. Add your test account in Audience during testing.
+4. In Clients create a Web application. Set the authorized JavaScript origin to `https://your-production-domain.example` and optionally `http://localhost:3000`. Paste the Supabase callback from step 2 into Authorized redirect URIs.
+5. Enable Google in Supabase, paste the client ID and client secret there, and save. Keep the Google secret in Supabase. See the [Google provider guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Publish the app in Google Auth Platform when ready.
+6. Deploy, then register with a fresh address and open the latest link in the same browser. Try Google from / and /admin. Admin access still requires the posely_admin flag. If you used a different browser to verify your email, sign in with your password. Only the newest pending flow per provider in a browser is retained.
+
+The server uses PKCE and stores sessions in encrypted HTTP-only cookies. Provider redirects can display the Supabase project host. A new production hostname requires setting APP_URL to that origin on Vercel and updating both dashboards. Use the same hostname to begin and finish sign-in.
 
 ## Useful commands
 

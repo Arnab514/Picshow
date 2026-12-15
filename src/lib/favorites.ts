@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { poses } from "@/lib/poses";
 import type { CameraPose } from "@/lib/pose-guide";
 
-const STORAGE_KEY = "posely-favorites";
+const STORAGE_KEY = "picshow-favorites";
 const NOTHING_SAVED: CameraPose[] = [];
 const libraryPoses = new Map(poses.map((pose) => [pose.id, pose]));
 const listeners = new Set<() => void>();
@@ -29,7 +29,7 @@ function readFavorites(): CameraPose[] {
 
   try {
     const stored: unknown = JSON.parse(
-      window.localStorage.getItem(STORAGE_KEY) ?? "[]",
+      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem("posely-favorites") ?? "[]",
     );
     cached = Array.isArray(stored)
       ? stored.flatMap((entry: unknown) => {
@@ -43,7 +43,7 @@ function readFavorites(): CameraPose[] {
         })
       : NOTHING_SAVED;
   } catch (error) {
-    console.error("Could not load saved Posely poses:", error);
+    console.error("Could not load saved Picshow poses:", error);
     cached = NOTHING_SAVED;
   }
   return cached;

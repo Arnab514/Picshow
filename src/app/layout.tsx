@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { AuthReturn } from "@/components/auth-modal";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -13,14 +15,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Posely — find your good angle",
+  title: "Picshow — find your good angle",
   description:
     "Find a pose for the moment, line it up in your camera, and keep the photo feeling like you.",
-  applicationName: "Posely",
+  applicationName: "Picshow",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Posely",
+    title: "Picshow",
   },
   formatDetection: {
     telephone: false,
@@ -34,7 +36,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>{children}</body>
+      <body>{children}<Suspense fallback={null}><AuthReturn /></Suspense></body>
     </html>
   );
 }

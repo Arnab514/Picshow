@@ -1,4 +1,4 @@
-const CACHE_NAME = "posely-shell-v6";
+const CACHE_NAME = "picshow-shell-v8";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -16,7 +16,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("posely-") && key !== CACHE_NAME)
+            .filter((key) => (key.startsWith("picshow-") || key.startsWith("posely-shell-")) && key !== CACHE_NAME)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    if (url.pathname !== "/") return;
+    if (url.pathname !== "/" || url.search) return;
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -59,6 +59,7 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/guides/") ||
     url.pathname.startsWith("/models/") ||
     url.pathname === "/manifest.webmanifest" ||
+    url.pathname === "/icon.svg" ||
     url.pathname.startsWith("/icon-");
 
   if (isAppAsset) {

@@ -235,7 +235,7 @@ export function PoseLibrary({
           : [...savedPoses, pose],
       );
     } catch (error) {
-      console.error("Could not save your Posely favourites:", error);
+      console.error("Could not save your Picshow favourites:", error);
       onMessage("Your browser couldn’t save this favourite.");
     }
   }
@@ -460,7 +460,7 @@ export function PoseLibrary({
 
       {searching && shown.length > 0 && (
         <h3 className="lib-group">
-          From the Posely library <span>{shown.length}</span>
+          From the Picshow library <span>{shown.length}</span>
         </h3>
       )}
       {visible.length > 0 && (

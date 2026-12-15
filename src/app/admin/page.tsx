@@ -20,8 +20,9 @@ export default function Admin() {
   const [error, setError] = useState("");
   const [login, setLogin] = useState(false);
   return (
+    <>
     <main className="admin">
-      <Link href="/">← Back to Posely</Link>
+      <Link href="/">← Back to Picshow</Link>
       <h1>Manage the library</h1>
       {error && <p role="alert">{error}</p>}
       {account?.configured === false ? (
@@ -36,8 +37,9 @@ export default function Admin() {
             : <p>This account does not have publishing access.</p>}
         </>
       )}
-      {login && <AuthModal onClose={() => setLogin(false)} />}
     </main>
+    {login && <AuthModal signedIn={!!user} onClose={() => setLogin(false)} />}
+    </>
   );
 }
 

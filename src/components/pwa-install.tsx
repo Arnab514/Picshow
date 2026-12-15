@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Smartphone } from "lucide-react";
+import { Download } from "lucide-react";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -17,7 +17,7 @@ export function PwaInstall() {
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
-        console.error("Posely service worker registration failed:", error);
+        console.error("Picshow service worker registration failed:", error);
       });
     }
 
@@ -70,10 +70,8 @@ export function PwaInstall() {
             >
               ×
             </button>
-            <span className="install-icon">
-              <Smartphone size={22} />
-            </span>
-            <h2 id="install-title">Take Posely with you</h2>
+            <span className="install-icon brand-mark" aria-hidden="true" />
+            <h2 id="install-title">Take Picshow with you</h2>
             <p>
               {typeof navigator !== "undefined" &&
               /iPhone|iPad|iPod/i.test(navigator.userAgent)

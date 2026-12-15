@@ -1,3 +1,4 @@
+import { finishSignIn, register, startGoogle } from "@/lib/auth-redirect";
 import {
   backend, clearSession, configured, failure, guard, identity, json, profile, saveSession,
 } from "@/lib/supabase";
@@ -5,7 +6,11 @@ import {
 type Context = RouteContext<"/api/auth/[action]">;
 
 export async function GET(request: Request, { params }: Context) {
-  if ((await params).action !== "session") return failure("Unknown action", 404);
+  const { action } = await params;
+  if (action === "google") return startGoogle(request);
+  if (action === "callback") return finishSignIn(request, "google");
+  if (action === "confirm") return finishSignIn(request, "email");
+  if (action !== "session") return failure("Unknown action", 404);
   const current = await identity();
   return json({ configured: configured(), user: current ? profile(current.user) : null });
 }
@@ -28,26 +33,19 @@ export async function POST(request: Request, { params }: Context) {
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   if (!email || email.length > 320) return failure("Enter a valid email.");
-  const { password, name, code } = body;
-  if (action !== "verify" && (typeof password !== "string" || !password || password.length > 1024))
+  const { password, name } = body;
+  if (typeof password !== "string" || !password || password.length > 1024)
     return failure("Enter a valid password.");
-  if (action === "verify" && (typeof code !== "string" || !/^\d{6,10}$/.test(code)))
-    return failure("Enter the code from your email.");
-  if (!["login", "register", "verify"].includes(action)) return failure("Unknown action", 404);
+  if (action !== "login" && action !== "register") return failure("Unknown action", 404);
 
-  const { data, error } = action === "verify"
-    ? await auth.verifyOtp({ email, token: code, type: "email" })
-    : action === "register"
-      ? await auth.signUp({ email, password, options: {
-          data: { display_name: typeof name === "string" ? name.trim().slice(0, 80) : "" },
-        } })
-      : await auth.signInWithPassword({ email, password });
+  const { data, error } = action === "register"
+    ? await register(request, email, password, typeof name === "string" ? name.trim().slice(0, 80) : "", body.admin === true)
+    : await auth.signInWithPassword({ email, password });
 
   if (error?.status === 429) return failure("Please wait before trying again.", 429);
-  if (error) return failure(action === "verify" ? "Invalid or expired code." :
-    action === "login" ? "Check your email, password and confirmation status." :
+  if (error) return failure(action === "login" ? "Check your email, password and confirmation status." :
     "Could not register. Check your details and password.");
-  if (!data.session) return json({ verify: true });
+  if (!data.session) return json({ confirmationSent: true });
   await saveSession(data.session);
   return json({ user: profile(data.session.user) });
 }

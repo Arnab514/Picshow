@@ -1,4 +1,5 @@
 // Run after npm run build. All Supabase traffic stays on loopback.
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -11,6 +12,7 @@ const env = {
   SUPABASE_ANON_KEY: "sb_publishable_check_bundle_7615",
   SESSION_SECRET: "test-only-12345678901234567890123456789",
 };
+let emailChallenge, googleChallenge;
 let builtin;
 let directory = { version: 0, groups: null };
 let cleanup = [];
@@ -23,15 +25,27 @@ const mock = createServer(async (req, res) => {
   const url = new URL(req.url, env.SUPABASE_URL);
   const path = url.pathname;
   const user = { id: "test", email: "test@example.com", app_metadata: { posely_admin: admin }, user_metadata: {} };
-  const session = { user, access_token: "mock-access", refresh_token: "mock-refresh", expires_in: path === "/auth/v1/verify" ? 10 : 3600, token_type: "bearer" };
+  const session = { user, access_token: "mock-access", refresh_token: "mock-refresh", expires_in: url.searchParams.get("grant_type") === "pkce" ? 10 : 3600, token_type: "bearer" };
   const loggedIn = req.headers.authorization === "Bearer mock-access";
   function send(data, status = 200) {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(data));
   }
   assert.equal(req.headers.apikey, env.SUPABASE_ANON_KEY);
-  if (path === "/auth/v1/signup") return send(user);
-  if (path === "/auth/v1/token" || path === "/auth/v1/verify") return send(session);
+  if (path === "/auth/v1/signup") {
+    emailChallenge = JSON.parse(body).code_challenge;
+    assert.equal(url.searchParams.get("redirect_to"), base + "/api/auth/confirm");
+    return send(user);
+  }
+  if (path === "/auth/v1/token") {
+    if (url.searchParams.get("grant_type") === "pkce") {
+      const { auth_code, code_verifier } = JSON.parse(body);
+      const challenge = createHash("sha256").update(code_verifier).digest("base64url");
+      if (challenge !== (auth_code === "email" ? emailChallenge : googleChallenge))
+        return send({ error: "Invalid code" }, 400);
+    }
+    return send(session);
+  }
   if (path === "/auth/v1/user" && loggedIn) return send(user);
   if (path === "/auth/v1/logout" && loggedIn) {
     revoked = true;
@@ -105,7 +119,7 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
 let cookie = "";
 async function call(path, expected, body, method = body ? "POST" : "GET", origin = base) {
   const response = await fetch(base + "/api/" + path, {
-    method, headers: { "x-posely": "1", cookie, origin,
+    method, headers: { "x-picshow": "1", cookie, origin,
       "x-vercel-forwarded-for": path.startsWith("admin/builtins") ? "192.0.2.2" : "192.0.2.1" },
     body: body instanceof FormData ? body : JSON.stringify(body),
   });
@@ -115,7 +129,7 @@ async function call(path, expected, body, method = body ? "POST" : "GET", origin
   for (const secret of [...Object.values(env), "mock-access", "mock-refresh"])
     assert.ok(!(raw + header).includes(secret));
   if (header) {
-    if (!header.startsWith("posely-session=;")) {
+    if (!header.startsWith("picshow-session=;")) {
       assert.match(header, /HttpOnly/);
       assert.match(header, /Secure/);
     }
@@ -130,11 +144,57 @@ try {
     await sleep(200);
   }
   assert.equal(server.exitCode, null);
+  for (const path of ["/", "/contact-us", "/privacy-policy", "/terms-and-conditions", "/refund-policy"]) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<title>[^<]*Picshow/);
+    const footer = html.match(/<footer[^>]*>[\s\S]*?<\/footer>/)?.[0];
+    assert.ok(footer && !footer.includes("/admin"));
+    for (const slug of ["contact-us", "privacy-policy", "terms-and-conditions", "refund-policy"])
+      assert.ok(footer.includes('href="/' + slug + '"'));
+    if (path !== "/") assert.ok(html.includes("mailto:arnabmajumdar399@gmail.com"));
+  }
+  const manifest = await (await fetch(base + "/manifest.webmanifest")).json();
+  assert.equal(manifest.name, "Picshow");
+  assert.equal(manifest.short_name, "Picshow");
   const credentials = { email: "test@example.com", password: "only-a-test" };
   await call("admin/poses", 403);
   await call("auth/login", 403, credentials, "POST", "https://example.org");
-  assert.ok((await call("auth/register", 200, credentials)).verify);
-  await call("auth/verify", 200, { email: credentials.email, code: "123456" });
+  const follow = async (path, cookies = "") => {
+    const response = await fetch(base + "/api/auth/" + path, {
+      redirect: "manual", headers: { cookie: cookies },
+    });
+    assert.equal(response.status, 303);
+    const values = response.headers.getSetCookie();
+    const session = values.find(value => value.startsWith("picshow-session="));
+    if (session) {
+      assert.match(session, /HttpOnly/);
+      assert.match(session, /Secure/);
+      assert.doesNotMatch(session, /mock-access|mock-refresh/);
+      cookie = session.split(";")[0];
+    }
+    return { location: response.headers.get("location"), values };
+  };
+  assert.ok((await call("auth/register", 200, credentials)).confirmationSent);
+  assert.ok(emailChallenge);
+  const emailCookie = cookie;
+  assert.match(emailCookie, /picshow-email=/);
+  assert.equal((await follow("confirm?code=email")).location, "/?auth=email");
+  assert.equal((await follow("confirm?code=email", emailCookie)).location, "/");
+  assert.ok(cookie.startsWith("picshow-session="));
+  const google = await follow("google?next=admin");
+  const authorize = new URL(google.location);
+  assert.equal(authorize.searchParams.get("provider"), "google");
+  assert.equal(authorize.searchParams.get("redirect_to"), base + "/api/auth/callback");
+  googleChallenge = authorize.searchParams.get("code_challenge");
+  assert.ok(googleChallenge);
+  const verifier = google.values.find(value => value.includes("picshow-google="));
+  assert.match(verifier, /HttpOnly/);
+  assert.equal((await follow("callback?error=access_denied")).location, "/?auth=google");
+  assert.equal((await follow("callback?code=google", emailCookie)).location, "/?auth=google");
+  assert.equal((await follow("callback?code=google&next=https://example.com", verifier.split(";")[0])).location, "/admin");
+  assert.equal((await follow("callback?code=google")).location, "/?auth=google");
   const initialCookie = cookie;
   assert.equal((await call("auth/session", 200)).user.admin, false);
   assert.notEqual(cookie, initialCookie);
@@ -145,8 +205,11 @@ try {
   await call("admin/delete-pose", 403, { confirm: "delete" }, "DELETE");
   admin = true;
   await call("auth/login", 200, credentials);
-  assert.ok(cookie.startsWith("posely-session="));
+  assert.ok(cookie.startsWith("picshow-session="));
+  const currentCookie = cookie;
+  cookie = cookie.replace("picshow-session=", "posely-session=");
   assert.ok((await call("auth/session", 200)).user.admin);
+  cookie = currentCookie;
   const start = await call("categories", 200);
   const change = (action, parent, name, id, expected = 200) =>
     call("categories", expected, { version: directory.version, action, parent, name, id });

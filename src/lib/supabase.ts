@@ -3,7 +3,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { cookies } from "next/headers";
 import { createClient, type Session, type User } from "@supabase/supabase-js";
 
-const cookie = "posely-session";
+const cookie = "picshow-session";
+const previousCookie = "posely-session";
 const maxAge = 30 * 86400;
 
 export function configured() {
@@ -45,18 +46,23 @@ export async function saveSession(session: Session, until = Date.now() + maxAge 
   const body = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);
   const value = Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
   if (value.length > 3900) throw new Error("Session too large");
-  (await cookies()).set(cookie, value, {
+  const jar = await cookies();
+  if (jar.has(previousCookie)) jar.delete(previousCookie);
+  jar.set(cookie, value, {
     httpOnly: true, secure: process.env.NODE_ENV === "production",
     sameSite: "lax", path: "/", expires: new Date(until),
   });
 }
 
 export async function clearSession() {
-  (await cookies()).delete(cookie);
+  const jar = await cookies();
+  jar.delete(cookie);
+  if (jar.has(previousCookie)) jar.delete(previousCookie);
 }
 
 async function tokens(): Promise<Tokens | null> {
-  const value = (await cookies()).get(cookie)?.value;
+  const jar = await cookies();
+  const value = jar.get(cookie)?.value ?? jar.get(previousCookie)?.value;
   if (!value || !configured()) return null;
   try {
     const raw = Buffer.from(value, "base64url");
@@ -87,7 +93,7 @@ export async function identity() {
 export function profile(user: User) {
   return {
     id: user.id, email: user.email, admin: user.app_metadata.posely_admin === true,
-    name: String(user.user_metadata.display_name ?? "").trim().slice(0, 80),
+    name: String(user.user_metadata.display_name || user.user_metadata.full_name || user.user_metadata.name || "").trim().slice(0, 80),
   };
 }
 
@@ -109,7 +115,7 @@ export function failure(error: string, status = 400) {
 const attempts = new Map<string, { count: number; reset: number }>();
 export function guard(request: Request, maxBytes = 8192) {
   const origin = request.headers.get("origin");
-  if (request.headers.get("x-posely") !== "1" ||
+  if (request.headers.get("x-picshow") !== "1" ||
       (origin && (!URL.canParse(origin) ? null : new URL(origin).host) !== request.headers.get("host")) ||
       request.headers.get("sec-fetch-site") === "cross-site") return failure("Forbidden", 403);
   const size = Number(request.headers.get("content-length") ?? -1);

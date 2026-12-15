@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { SiteFooter } from "@/components/site-footer";
 
 import {
   ArrowDown,
@@ -73,11 +74,9 @@ export default function Home() {
   return (
     <div className="site-shell">
       <header className="site-header">
-        <Link className="brand" href="/" aria-label="Posely home">
-          <span className="brand-mark" aria-hidden="true">
-            <span />
-          </span>
-          <span>posely</span>
+        <Link className="brand" href="/" aria-label="Picshow home">
+          <span className="brand-mark" aria-hidden="true" />
+          <span>picshow</span>
         </Link>
         <nav className="desktop-nav" aria-label="Main navigation">
           <a className="nav-active" href="#pose-library" onClick={() => openLibrary("Explore")}>
@@ -177,7 +176,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="trust-strip" aria-label="Posely benefits">
+        <section className="trust-strip" aria-label="Picshow benefits">
           <span><Check size={14} /> No complicated setups</span>
           <i />
           <span><Check size={14} /> No photo uploads</span>
@@ -247,14 +246,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="site-footer">
-        <Link className="brand footer-brand" href="/" aria-label="Posely home">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
-          <span>posely</span>
-        </Link>
-        <Link href="/admin">Manage library</Link>
-        <a href="#pose-library">Back to the poses <ArrowDown size={14} /></a>
-      </footer>
+      <SiteFooter />
 
       <nav className="mobile-nav" aria-label="Quick navigation">
         <a className={view !== "Saved" ? "mobile-nav-active" : ""} href="#pose-library" onClick={() => openLibrary("Explore")}>
@@ -289,7 +281,7 @@ export default function Home() {
           pose={camera.pose}
         />
       )}
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+      {authOpen && <AuthModal signedIn={!!user} onClose={() => setAuthOpen(false)} />}
     </div>
   );
 }

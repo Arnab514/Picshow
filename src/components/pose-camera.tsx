@@ -70,7 +70,7 @@ type Settings = {
   timer: 0 | 3 | 10;
 };
 
-const SETTINGS_KEY = "posely-camera";
+const SETTINGS_KEY = "picshow-camera";
 const DEFAULT_SETTINGS: Settings = {
   style: "ghost",
   opacity: { outline: 95, ghost: 45, photo: 35 },
@@ -109,7 +109,7 @@ function formatZoom(value: number) {
 
 function loadSettings(): Settings {
   try {
-    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem("posely-camera") ?? "{}");
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
@@ -320,7 +320,7 @@ export function PoseCamera({
     async function startCamera() {
       if (!navigator.mediaDevices?.getUserMedia) {
         setCameraError(
-          "Your browser does not support camera access. Open Posely in a recent mobile browser over HTTPS.",
+          "Your browser does not support camera access. Open Picshow in a recent mobile browser over HTTPS.",
         );
         return;
       }
@@ -654,7 +654,7 @@ export function PoseCamera({
   async function savePhoto() {
     if (!photo || !photoBlobRef.current) return;
     setSaveError("");
-    const name = `posely-${Date.now()}.jpg`;
+    const name = `picshow-${Date.now()}.jpg`;
     try {
       const file = new File([photoBlobRef.current], name, {
         type: "image/jpeg",
