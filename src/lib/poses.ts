@@ -869,7 +869,8 @@ export function makePose(data: Omit<PoseData, "paths"> & { paths: string[]; audi
     tags: data.tags,
     paths,
     image: imageUrl ?? photoUrl(data.photo, "w=1100"),
-    thumb: imageUrl ?? photoUrl(data.photo, "w=480&h=580&fit=crop&crop=faces,entropy"),
+    thumb: imageUrl ? imageUrl + "?thumb=1" :
+      `https://images.unsplash.com/photo-${data.photo}?fm=webp&q=60&w=336&h=406&fit=crop&crop=faces,entropy`,
     guide: readGuide(data.id),
     searchText: searchIndex(data, names),
   };

@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ArrowLeft, AtSign, LockKeyhole, MailCheck, X } from "lucide-react";
+import { clearReturnPoint } from "@/lib/pose-return";
 import { api, accountChanged } from "@/lib/api";
 
 export function AuthReturn() {
@@ -19,6 +20,10 @@ export function AuthReturn() {
 export function AuthModal({ onClose, initialError = "", signedIn }: { onClose: () => void; initialError?: string; signedIn?: boolean }) {
   useEffect(() => { if (signedIn) onClose(); }, [signedIn, onClose]);
   const admin = usePathname() === "/admin";
+  function dismiss() {
+    if (!admin) clearReturnPoint();
+    onClose();
+  }
   const [isSignUp, setIsSignUp] = useState(false);
   const [sent, setSent] = useState(false);
   const [name, setName] = useState("");
@@ -58,10 +63,10 @@ export function AuthModal({ onClose, initialError = "", signedIn }: { onClose: (
 
   return (
     <div className="dialog-backdrop auth-backdrop" role="presentation"
-      onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
-      onKeyDown={event => { if (event.key === "Escape") onClose(); }}>
+      onMouseDown={event => { if (event.target === event.currentTarget) dismiss(); }}
+      onKeyDown={event => { if (event.key === "Escape") dismiss(); }}>
       <section aria-labelledby="auth-title" aria-modal="true" className="auth-dialog" role="dialog">
-        <button aria-label="Close sign in" className="icon-button auth-close" onClick={onClose} type="button">
+        <button aria-label="Close sign in" className="icon-button auth-close" onClick={dismiss} type="button">
           <X size={19} />
         </button>
         <Link className="brand auth-brand" href="/" aria-label="Picshow home">
@@ -122,7 +127,7 @@ export function AuthModal({ onClose, initialError = "", signedIn }: { onClose: (
             </button>
           </p>
         </>}
-        <button className="auth-back" onClick={onClose} type="button">
+        <button className="auth-back" onClick={dismiss} type="button">
           <ArrowLeft size={15} /> Keep exploring
         </button>
       </section>

@@ -92,6 +92,12 @@ const mock = createServer(async (req, res) => {
     builtin = JSON.parse(body);
     return send([{ id: builtin.id }]);
   }
+  if (path === "/rest/v1/pose_activity") {
+    assert.deepEqual(JSON.parse(body), {
+      event: loggedIn ? "capture" : "favorite", pose_id: "easy-portrait", user_id: loggedIn ? "test" : null,
+    });
+    return send(null, 201);
+  }
   if (path === "/rest/v1/pose_uploads") {
     if (req.method === "GET") return send(row && (loggedIn || row.published) ? [row] : []);
     assert.ok(loggedIn && admin);
@@ -159,6 +165,11 @@ try {
   assert.equal(manifest.name, "Picshow");
   assert.equal(manifest.short_name, "Picshow");
   const credentials = { email: "test@example.com", password: "only-a-test" };
+  const activity = { poseId: "easy-portrait", event: "capture", user_id: "fake" };
+  await call("activity", 401, activity);
+  await call("activity", 400, { ...activity, event: "invalid" });
+  await call("activity", 400, { ...activity, poseId: "https://example.org" });
+  await call("activity", 201, { ...activity, event: "favorite" });
   await call("admin/poses", 403);
   await call("auth/login", 403, credentials, "POST", "https://example.org");
   const follow = async (path, cookies = "") => {
@@ -197,6 +208,7 @@ try {
   assert.equal((await follow("callback?code=google")).location, "/?auth=google");
   const initialCookie = cookie;
   assert.equal((await call("auth/session", 200)).user.admin, false);
+  await call("activity", 201, activity);
   assert.notEqual(cookie, initialCookie);
   await call("admin/poses", 403, {});
   await call("admin/builtins", 403);
@@ -238,6 +250,7 @@ try {
   await call("admin/poses/" + id, 200, { description: "bracelet" }, "PATCH");
   assert.equal((await call("poses", 200))[0].description, "bracelet");
   await call("images/" + id, 200);
+  await call("images/" + id + "?thumb=1", 200);
   await call("admin/poses/" + id, 400, { audience: "unknown" }, "PATCH");
   const dynamic = groupId + "/" + child.id;
   await call("admin/poses/" + id, 200, { audience: "Male", path: dynamic }, "PATCH");

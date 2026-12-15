@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- guides are data URLs or remote references */
 
+import { track } from "@/lib/activity";
 import "./pose-camera.css";
 import {
   useCallback,
@@ -616,6 +617,7 @@ export function PoseCamera({
           return;
         }
         photoBlobRef.current = blob;
+        track("capture", pose.id);
         setPhoto(URL.createObjectURL(blob));
       },
       "image/jpeg",
@@ -664,12 +666,14 @@ export function PoseCamera({
         navigator.canShare?.({ files: [file] })
       ) {
         await navigator.share({ files: [file] });
+        track("share", pose.id);
         return;
       }
       const download = document.createElement("a");
       download.href = photo;
       download.download = name;
       download.click();
+      track("download", pose.id);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       setSaveError("We couldn’t save that photo. Try again.");

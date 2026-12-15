@@ -1,4 +1,4 @@
-const CACHE_NAME = "picshow-shell-v8";
+const CACHE_NAME = "picshow-shell-v9";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

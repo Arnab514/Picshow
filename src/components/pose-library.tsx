@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { buildCatalog, type PublicEdit } from "@/lib/builtins";
 import { defaults, labels, organize, type Directory } from "@/lib/categories";
+import { rememberPoint, takeReturnPoint, type WebResults, type ReturnPoint } from "@/lib/pose-return";
+import { track } from "@/lib/activity";
 import { api } from "@/lib/api";
 import { type Upload, toPose } from "@/lib/catalog";
 import { saveFavorites, useFavorites } from "@/lib/favorites";
@@ -43,15 +45,9 @@ const covers: Record<string, string> = {
 const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 700;
 
-type WebResults = {
-  query: string;
-  page: number;
-  poses: CameraPose[];
-  hasMore: boolean;
-  error: string;
-};
-
 type PoseLibraryProps = {
+  signedIn: boolean;
+  onSignIn: () => void;
   view: LibraryView;
   onViewChange: (view: LibraryView) => void;
   onOpen: (pose: CameraPose, morePoses: CameraPose[]) => void;
@@ -59,11 +55,13 @@ type PoseLibraryProps = {
 };
 
 export function PoseLibrary({
+  signedIn, onSignIn,
   view,
   onViewChange,
   onOpen,
   onMessage,
 }: PoseLibraryProps) {
+  const [resume, setResume] = useState<ReturnPoint | null>(null);
   const savedPoses = useFavorites();
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -140,7 +138,7 @@ export function PoseLibrary({
   }, [catalog, favorites, query, searching, subcategory, tag, view]);
 
   useEffect(() => {
-    if (!searchesWeb) return;
+    if (!searchesWeb || webResults) return;
     const controller = new AbortController();
     // Wait for a pause in typing so half-written words aren't searched.
     const timeout = setTimeout(async () => {
@@ -172,7 +170,7 @@ export function PoseLibrary({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, searchesWeb]);
+  }, [query, searchesWeb, webResults]);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -226,6 +224,52 @@ export function PoseLibrary({
     onViewChange(next);
   }
 
+  function requireSignIn(id: string) {
+    track("try_click", id);
+    if (signedIn) return false;
+    const point = { id, view, search, subcategory, tag, audience, limit, web: webResults,
+      top: window.scrollY };
+    rememberPoint(point);
+    onSignIn();
+    return true;
+  }
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const frame = requestAnimationFrame(() => {
+      const point = takeReturnPoint();
+      if (!point) return;
+      onViewChange(point.view);
+      setSearch(point.search);
+      setSubcategory(point.subcategory);
+      setTag(point.tag);
+      setAudience(point.audience);
+      setLimit(point.limit);
+      setWeb(point.web);
+      setResume(point);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [signedIn, onViewChange]);
+
+  useEffect(() => {
+    if (!signedIn || !resume || (!changes && !unavailable)) return;
+    const frame = requestAnimationFrame(() => {
+      setResume(null);
+      window.scrollTo({ top: resume.top, behavior: "instant" });
+      if (resume.id === "personal") {
+        // A file picker needs a fresh user gesture after an OAuth redirect.
+        document.querySelector<HTMLButtonElement>(".lib-upload")?.focus();
+        onMessage("Signed in. Tap Use my own photo to choose your reference.");
+        return;
+      }
+      const list = shown.some(p => p.id === resume.id) ? shown : resume.web?.poses ?? [];
+      const pose = list.find(p => p.id === resume.id);
+      if (pose) onOpen(pose, list);
+      else onMessage("That pose is unavailable. Please choose another one.");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [signedIn, resume, changes, unavailable, shown, onOpen, onMessage]);
+
   function toggleFavorite(pose: CameraPose) {
     const saved = favorites.some(({ id }) => id === pose.id);
     try {
@@ -234,6 +278,7 @@ export function PoseLibrary({
           ? savedPoses.filter(({ id }) => id !== pose.id)
           : [...savedPoses, pose],
       );
+      track(saved ? "unfavorite" : "favorite", pose.id);
     } catch (error) {
       console.error("Could not save your Picshow favourites:", error);
       onMessage("Your browser couldn’t save this favourite.");
@@ -262,10 +307,10 @@ export function PoseLibrary({
         <button
           aria-label={`Try this pose: ${pose.title}`}
           className="lib-photo"
-          onClick={() => onOpen(pose, list)}
+          onClick={() => { if (!requireSignIn(pose.id)) onOpen(pose, list); }}
           type="button"
         >
-          <img alt="" loading="lazy" src={pose.thumb} />
+          <img alt="" loading="lazy" decoding="async" src={pose.thumb} />
           <span className="lib-try">
             <Camera aria-hidden="true" size={15} /> Try it
           </span>
@@ -352,7 +397,7 @@ export function PoseLibrary({
         </form>
         <button
           className="lib-upload"
-          onClick={() => fileRef.current?.click()}
+          onClick={() => { if (!requireSignIn("personal")) fileRef.current?.click(); }}
           type="button"
         >
           <ImagePlus aria-hidden="true" size={18} /> Use my own photo
@@ -400,7 +445,7 @@ export function PoseLibrary({
             if (!photo) return null;
             return (
               <button key={name + "/" + (section ?? "")} className="collection" onClick={() => changeView(name, section)}>
-                <img src={photo.thumb} loading="lazy" alt="" />
+                <img src={photo.thumb} loading="lazy" decoding="async" alt="" />
                 <ArrowUpRight size={32} />
                 <strong>{title}</strong>
                 <span>{items.length} {items.length === 1 ? "pose" : "poses"}</span>

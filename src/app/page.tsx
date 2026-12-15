@@ -5,6 +5,7 @@ import Link from "next/link";
 import { SiteFooter } from "@/components/site-footer";
 
 import {
+  Asterisk,
   ArrowDown,
   ArrowRight,
   Bookmark,
@@ -20,6 +21,7 @@ import { PoseCamera } from "@/components/pose-camera";
 import { PoseLibrary, type LibraryView } from "@/components/pose-library";
 import { PwaInstall } from "@/components/pwa-install";
 import type { CameraPose } from "@/lib/pose-guide";
+import { track } from "@/lib/activity";
 import { logout, useAccount } from "@/lib/api";
 
 function initials(name: string) {
@@ -172,7 +174,7 @@ export default function Home() {
               <span className="sticker-heart">♡</span>
               <span>LIKE YOU</span>
             </div>
-            <span className="hero-doodle" aria-hidden="true">✳</span>
+            <Asterisk className="hero-doodle" aria-hidden="true" size="1em" strokeWidth={3} />
           </div>
         </section>
 
@@ -187,7 +189,13 @@ export default function Home() {
         <PoseLibrary
           key={libraryKey}
           onMessage={setAccountMessage}
-          onOpen={(pose, morePoses) => setCamera({ pose, morePoses })}
+          signedIn={!!user}
+          onSignIn={() => setAuthOpen(true)}
+          onOpen={(pose, morePoses) => {
+            if (!user) return;
+            track("pose_open", pose.id);
+            setCamera({ pose, morePoses });
+          }}
           onViewChange={setView}
           view={view}
         />
@@ -234,7 +242,7 @@ export default function Home() {
         </section>
 
         <section className="closing-banner">
-          <div className="closing-flower" aria-hidden="true">✳</div>
+          <Asterisk className="closing-flower" aria-hidden="true" size="1em" strokeWidth={3} />
           <div>
             <span className="eyebrow">A LITTLE NUDGE, THAT’S ALL</span>
             <h2>Go make a memory.</h2>
@@ -273,11 +281,14 @@ export default function Home() {
           </button>
         </div>
       )}
-      {camera && (
+      {camera && user && (
         <PoseCamera
           morePoses={camera.morePoses}
           onClose={() => setCamera(null)}
-          onPoseChange={(pose) => setCamera({ ...camera, pose })}
+          onPoseChange={(pose) => {
+            track("pose_open", pose.id);
+            setCamera({ ...camera, pose });
+          }}
           pose={camera.pose}
         />
       )}

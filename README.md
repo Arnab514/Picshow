@@ -129,3 +129,17 @@ npm run lint
 npm run build
 node tests/backend.mjs
 ```
+
+## Pose activity
+
+Run `supabase/pose-activity.sql` in the Supabase SQL Editor before deploying. The app uses the existing Supabase configuration. Check Table Editor > pose_activity or run this report in the SQL Editor.
+
+```sql
+select pose_id, event, count(*) as actions, count(distinct user_id) as accounts
+from public.pose_activity
+where created_at >= now() - interval '30 days'
+group by pose_id, event
+order by actions desc;
+```
+
+Guests can try to open a pose or change local favourites. These events have a null user_id. A signed-in pose_open includes guide switches. Capture means a photo was created on the device. Download means the browser was asked to download it. Share means the share API resolved. Neither confirms a file reached the camera roll. Personal references use the ID personal. Activity is best-effort client telemetry and can be missing or duplicated. Do not use these counts for billing.

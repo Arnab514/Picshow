@@ -17,6 +17,9 @@ export default function Privacy() {
         <h2>Accounts and sign-in</h2>
         <p>Supabase handles sign-in and stores account details such as your name and email address. If you choose Google, Google shares your sign-in identity and basic profile information with Supabase. Picshow uses this information to identify your account and check access to admin features.</p>
         <p>Picshow uses temporary cookies to finish sign-in and an encrypted session cookie that lasts up to 30 days. Sign out to end the session in this browser.</p>
+        <h2>Pose activity</h2>
+        <p>To understand which poses people use, Picshow records the pose ID, time and action in Supabase when you tap Try, open a guide, add or remove a favourite, take a photo, request a download or complete a share. Administrators can review these events. Signed-in events include your account ID. Guest actions have no account ID. Personal references are labelled as personal. These records contain no photos or filenames.</p>
+        <p>To return you to a pose after sign-in, this browser remembers your selection, filters, search results and scroll position. The return link expires after 30 minutes. Deleting your account removes activity linked to it.</p>
         <h2>Saved poses and device settings</h2>
         <p>Your favourites and camera preferences are stored in this browser. Picshow also caches app files for faster loading. You can remove favourites in Saved, revoke camera permission in your browser settings, or clear site data to remove local settings and cached files. Clearing site data does not delete your account.</p>
         <h2>Search and external services</h2>

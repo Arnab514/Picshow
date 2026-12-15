@@ -113,7 +113,7 @@ export function failure(error: string, status = 400) {
 
 // Best-effort per-instance throttle. Use the deployment firewall for shared limits.
 const attempts = new Map<string, { count: number; reset: number }>();
-export function guard(request: Request, maxBytes = 8192) {
+export function guard(request: Request, maxBytes = 8192, scope: "default" | "activity" = "default") {
   const origin = request.headers.get("origin");
   if (request.headers.get("x-picshow") !== "1" ||
       (origin && (!URL.canParse(origin) ? null : new URL(origin).host) !== request.headers.get("host")) ||
@@ -126,10 +126,11 @@ export function guard(request: Request, maxBytes = 8192) {
   if (attempts.size >= 5000) {
     for (const [key, value] of attempts) if (value.reset <= now) attempts.delete(key);
   }
-  let entry = attempts.get(ip);
+  const key = scope + ":" + ip;
+  let entry = attempts.get(key);
   if (!entry || entry.reset <= now) {
     entry = { count: 0, reset: now + 60000 };
-    if (attempts.size < 5000) attempts.set(ip, entry);
+    if (attempts.size < 5000) attempts.set(key, entry);
   }
-  if (++entry.count > 30) return failure("Too many requests. Try again in a minute.", 429);
+  if (++entry.count > (scope === "activity" ? 120 : 30)) return failure("Too many requests. Try again in a minute.", 429);
 }
