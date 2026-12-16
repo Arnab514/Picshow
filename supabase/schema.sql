@@ -1,3 +1,5 @@
+begin;
+
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text,
@@ -7,14 +9,31 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
-create policy "Users can read their own profile"
-  on public.profiles for select
-  using (auth.uid() = id);
+-- Preserve policies already configured on an existing project.
+do $policies$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public' and tablename = 'profiles'
+      and policyname = 'Users can read their own profile'
+  ) then
+    create policy "Users can read their own profile"
+      on public.profiles for select
+      using (auth.uid() = id);
+  end if;
 
-create policy "Users can update their own profile"
-  on public.profiles for update
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  if not exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public' and tablename = 'profiles'
+      and policyname = 'Users can update their own profile'
+  ) then
+    create policy "Users can update their own profile"
+      on public.profiles for update
+      using (auth.uid() = id)
+      with check (auth.uid() = id);
+  end if;
+end;
+$policies$;
 
 create or replace function public.handle_new_user()
 returns trigger
@@ -57,3 +76,5 @@ on conflict (id) do update
   set display_name = excluded.display_name, updated_at = now()
   where nullif(trim(p.display_name), '') is null
     and excluded.display_name is not null;
+
+commit;

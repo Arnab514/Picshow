@@ -1,6 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- guides are data URLs or remote references */
 
+import { PoseCoach } from "./pose-coach";
+import type { Pose } from "@/lib/poses";
 import { track } from "@/lib/activity";
 import "./pose-camera.css";
 import {
@@ -16,6 +18,7 @@ import {
   type WheelEvent,
 } from "react";
 import {
+  Sparkles,
   ArrowLeft,
   Camera,
   Check,
@@ -60,7 +63,7 @@ type LockableOrientation = ScreenOrientation & {
 };
 
 type GuideStyle = "outline" | "ghost" | "photo";
-type Tool = "guide" | "fit" | "frame" | "poses";
+type Tool = "coach" | "guide" | "fit" | "frame" | "poses";
 type FrameRatio = "3:4" | "9:16" | "1:1";
 type Shot = "portrait" | "landscape";
 
@@ -95,6 +98,7 @@ const STYLES: { id: GuideStyle; label: string }[] = [
   { id: "photo", label: "Full photo" },
 ];
 const TOOLS: { id: Tool; label: string; icon: typeof Layers }[] = [
+  { id: "coach", label: "AI Match", icon: Sparkles },
   { id: "guide", label: "Guide", icon: Layers },
   { id: "fit", label: "Pose size", icon: Move },
   { id: "frame", label: "Frame", icon: Crop },
@@ -182,6 +186,7 @@ function useGuide(pose: CameraPose) {
 }
 
 type PoseCameraProps = {
+  catalog: Pose[];
   saved: boolean;
   onFavorite: () => void;
   pose: CameraPose;
@@ -192,7 +197,7 @@ type PoseCameraProps = {
 };
 
 export function PoseCamera({
-  saved, onFavorite,
+  catalog, saved, onFavorite,
   pose,
   morePoses,
   onPoseChange,
@@ -977,6 +982,11 @@ export function PoseCamera({
           <div className="cam-tools">
             {tool && (
               <div className="cam-panel">
+                {tool === "coach" && (cameraReady ? (
+                  <PoseCoach pose={pose} catalog={catalog} video={videoRef} ratio={ratio}
+                    zoom={nativeZoom ? 1 : zoom} mirrored={mirrored} flipped={flipped}
+                    turned={turned} choose={choosePose} />
+                ) : <p>Start your camera to match a pose.</p>)}
                 {tool === "guide" && (
                   <>
                     <div aria-label="Guide style" className="cam-segment" role="group">
@@ -1097,9 +1107,10 @@ export function PoseCamera({
             <div aria-label="Camera tools" className="cam-tabs" role="group">
               {TOOLS.map(({ id, label, icon: Icon }) => (
                 <button
+                  title={id === "coach" ? "Estimate your pose and preview live face crops on this device" : label}
                   aria-expanded={tool === id}
                   key={id}
-                  onClick={() => setTool(tool === id ? null : id)}
+                  onClick={() => { setTool(tool === id ? null : id); if (id === "coach") setShowTip(false); }}
                   type="button"
                 >
                   <Icon aria-hidden="true" size={18} />

@@ -147,3 +147,9 @@ Guests can try to open a pose or change local favourites. These events have a nu
 ## Profile names
 
 For existing installations with the profiles table, run `supabase/profile-names.sql` once in the Supabase SQL Editor. Fresh installs use `supabase/schema.sql`. Google names can arrive as full_name or name. Blank profiles are filled from Auth metadata without overwriting existing names.
+
+## On-device AI Match
+
+Tap AI Match in the camera to start, and tap again to stop. Use a well-lit scene with one or two people. Keep shoulders, elbows and hands visible. The score estimates similarity of visible 2D limb directions, face tilt and pair spacing. Face alignment uses only the facial geometry when a body cannot be resolved. These estimates can vary with perspective, occlusion and detection errors. The three suggestions are ranked by similarity to the current frame. Live face crops are composited over guide thumbnails in memory and are never part of a capture.
+
+Run npm run dev or npm run build to copy the installed MediaPipe browser runtime into public/models/vision. For a custom build command run node scripts/vision-assets.mjs first. No AI key or database migration is needed. The worker loads Pose Landmarker Lite and BlazeFace short range only when requested. The service worker caches the runtime and models after first use. Bump the cache name in public/sw.js after changing them. The pose-points.json index contains landmarks from built-in cutouts only. Uploaded and personal references are analysed on demand and do not enter the index. A guide without a readable image or clear landmarks may have no score.

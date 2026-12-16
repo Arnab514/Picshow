@@ -17,6 +17,7 @@ export default function Privacy() {
         <h2>Accounts and sign-in</h2>
         <p>Supabase handles sign-in and stores account details such as your name and email address. If you choose Google, Google shares your sign-in identity and basic profile information with Supabase. Picshow uses this information to identify your account and check access to admin features.</p>
         <p>Picshow uses temporary cookies to finish sign-in and an encrypted session cookie that lasts up to 30 days. Sign out to end the session in this browser.</p>
+        <p>When you open AI Match, your device estimates face positions and body landmarks for up to two people and uses live face crops to preview suggested poses. These frames, measurements, previews and scores stay in memory on your device. Close AI Match to stop tracking. Ask everyone in view before using it.</p>
         <h2>Pose activity</h2>
         <p>To understand which poses people use, Picshow records the pose ID, time and action in Supabase when you tap Try, open a guide, add or remove a favourite, take a photo, request a download or complete a share. Administrators can review these events. Signed-in events include your account ID. Guest actions have no account ID. Personal references are labelled as personal. These records contain no photos or filenames.</p>
         <p>To return you to a pose after sign-in, this browser remembers your selection, filters, search results and scroll position. The return link expires after 30 minutes. Deleting your account removes activity linked to it.</p>

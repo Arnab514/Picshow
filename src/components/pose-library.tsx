@@ -598,7 +598,7 @@ export function PoseLibrary({
         </>
       )}
       {signedIn && camera && (
-        <PoseCamera pose={camera.pose} morePoses={camera.morePoses}
+        <PoseCamera catalog={catalog} pose={camera.pose} morePoses={camera.morePoses}
           saved={savedPoses.some(p => p.id === camera.pose.id)}
           onFavorite={() => toggleFavorite(camera.pose)}
           onClose={() => setCamera(null)}

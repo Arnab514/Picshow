@@ -1,4 +1,4 @@
-const CACHE_NAME = "picshow-shell-v9";
+const CACHE_NAME = "picshow-shell-v10";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -56,6 +56,7 @@ self.addEventListener("fetch", (event) => {
     request.destination === "style" ||
     request.destination === "font" ||
     url.pathname.startsWith("/_next/static/") ||
+    url.pathname === "/pose-points.json" ||
     url.pathname.startsWith("/guides/") ||
     url.pathname.startsWith("/models/") ||
     url.pathname === "/manifest.webmanifest" ||
