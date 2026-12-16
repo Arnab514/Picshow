@@ -74,7 +74,8 @@ type Settings = {
   ratio: FrameRatio;
   grid: boolean;
   timer: 0 | 3 | 10;
-  ai: boolean;
+  /** Off by default while suggestions are being improved. */
+  aiMatch: boolean;
 };
 
 const SETTINGS_KEY = "picshow-camera";
@@ -85,7 +86,7 @@ const DEFAULT_SETTINGS: Settings = {
   ratio: "3:4",
   grid: true,
   timer: 0,
-  ai: true,
+  aiMatch: false,
 };
 const DIGITAL_ZOOM: ZoomRange = { min: 1, max: 4 };
 const ZOOM_PRESETS = [0.5, 1, 2, 3];
@@ -119,6 +120,8 @@ function formatZoom(value: number) {
 function loadSettings(): Settings {
   try {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem("posely-camera") ?? "{}");
+    // "ai" was briefly on by default. Start everyone from off again.
+    delete stored?.ai;
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
@@ -233,7 +236,7 @@ export function PoseCamera({
   const [nativeZoom, setNativeZoom] = useState(false);
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const [tool, setTool] = useState<Tool | null>("coach");
+  const [tool, setTool] = useState<Tool | null>("guide");
   const [guideHidden, setGuideHidden] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const [placement, setPlacement] = useState({
@@ -715,7 +718,7 @@ export function PoseCamera({
   }, []);
 
   const ai = usePoseAI({
-    enabled: settings.ai,
+    enabled: settings.aiMatch,
     active: cameraReady && !photo,
     pose,
     catalog,
@@ -726,7 +729,7 @@ export function PoseCamera({
     turned,
     flipped,
   });
-  const showBadge = settings.ai && cameraReady && !photo && countdown === null;
+  const showBadge = settings.aiMatch && cameraReady && !photo && countdown === null;
 
   const nextPose = morePoses[(morePoses.findIndex(p => p.id === pose.id) + 1) % morePoses.length];
 
@@ -1004,7 +1007,7 @@ export function PoseCamera({
                 {tool === "coach" && (cameraReady ? (
                   <PoseIdeas ai={ai} pose={pose} original={original} flipped={flipped}
                     choose={(next) => choosePose(next, next.id !== original.id)}
-                    setEnabled={(on) => updateSettings({ ai: on })} />
+                    setEnabled={(on) => updateSettings({ aiMatch: on })} />
                 ) : <p>Start your camera to match a pose.</p>)}
                 {tool === "guide" && (
                   <>
