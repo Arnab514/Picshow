@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- guides are data URLs or remote references */
 
-import { PoseCoach } from "./pose-coach";
+import { MatchBadge, PoseIdeas, usePoseAI } from "./pose-coach";
 import type { Pose } from "@/lib/poses";
 import { track } from "@/lib/activity";
 import "./pose-camera.css";
@@ -74,6 +74,7 @@ type Settings = {
   ratio: FrameRatio;
   grid: boolean;
   timer: 0 | 3 | 10;
+  ai: boolean;
 };
 
 const SETTINGS_KEY = "picshow-camera";
@@ -84,6 +85,7 @@ const DEFAULT_SETTINGS: Settings = {
   ratio: "3:4",
   grid: true,
   timer: 0,
+  ai: true,
 };
 const DIGITAL_ZOOM: ZoomRange = { min: 1, max: 4 };
 const ZOOM_PRESETS = [0.5, 1, 2, 3];
@@ -231,7 +233,7 @@ export function PoseCamera({
   const [nativeZoom, setNativeZoom] = useState(false);
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const [tool, setTool] = useState<Tool | null>("guide");
+  const [tool, setTool] = useState<Tool | null>("coach");
   const [guideHidden, setGuideHidden] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const [placement, setPlacement] = useState({
@@ -245,6 +247,7 @@ export function PoseCamera({
   const [photo, setPhoto] = useState("");
   const [saveError, setSaveError] = useState("");
 
+  const [original, setOriginal] = useState(pose);
   const { guide, status: guideStatus } = useGuide(pose);
   const landscapeViewport = useLandscapeViewport();
   const landscapeShot = shot ? shot === "landscape" : landscapeViewport;
@@ -711,9 +714,24 @@ export function PoseCamera({
     return () => document.removeEventListener("keydown", listener);
   }, []);
 
+  const ai = usePoseAI({
+    enabled: settings.ai,
+    active: cameraReady && !photo,
+    pose,
+    catalog,
+    video: videoRef,
+    ratio,
+    zoom: nativeZoom ? 1 : zoom,
+    mirrored,
+    turned,
+    flipped,
+  });
+  const showBadge = settings.ai && cameraReady && !photo && countdown === null;
+
   const nextPose = morePoses[(morePoses.findIndex(p => p.id === pose.id) + 1) % morePoses.length];
 
-  function choosePose(next: CameraPose) {
+  function choosePose(next: CameraPose, suggested = false) {
+    if (!suggested) setOriginal(next);
     setCountdown(null);
     setShowTip(true);
     setGuideHidden(false);
@@ -880,9 +898,10 @@ export function PoseCamera({
                 )}
               </div>
             )}
+            {showBadge && <MatchBadge ai={ai} />}
             {cameraReady && showTip && countdown === null && (
               <button
-                className="cam-tip"
+                className={`cam-tip${showBadge ? " is-low" : ""}`}
                 onClick={() => setShowTip(false)}
                 type="button"
               >
@@ -983,9 +1002,9 @@ export function PoseCamera({
             {tool && (
               <div className="cam-panel">
                 {tool === "coach" && (cameraReady ? (
-                  <PoseCoach pose={pose} catalog={catalog} video={videoRef} ratio={ratio}
-                    zoom={nativeZoom ? 1 : zoom} mirrored={mirrored} flipped={flipped}
-                    turned={turned} choose={choosePose} />
+                  <PoseIdeas ai={ai} pose={pose} original={original} flipped={flipped}
+                    choose={(next) => choosePose(next, next.id !== original.id)}
+                    setEnabled={(on) => updateSettings({ ai: on })} />
                 ) : <p>Start your camera to match a pose.</p>)}
                 {tool === "guide" && (
                   <>
@@ -1107,10 +1126,10 @@ export function PoseCamera({
             <div aria-label="Camera tools" className="cam-tabs" role="group">
               {TOOLS.map(({ id, label, icon: Icon }) => (
                 <button
-                  title={id === "coach" ? "Estimate your pose and preview live face crops on this device" : label}
+                  title={id === "coach" ? "Live pose score and poses that suit you, on this device" : label}
                   aria-expanded={tool === id}
                   key={id}
-                  onClick={() => { setTool(tool === id ? null : id); if (id === "coach") setShowTip(false); }}
+                  onClick={() => setTool(tool === id ? null : id)}
                   type="button"
                 >
                   <Icon aria-hidden="true" size={18} />
