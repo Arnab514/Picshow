@@ -1,6 +1,7 @@
 import type { CameraPose } from "@/lib/pose-guide";
 import guides from "@/lib/guides.json";
 import { indiaPoses } from "@/lib/poses-india";
+import { poseThumbnailWidths } from "@/lib/pose-images";
 
 export const categories = [
   {
@@ -783,7 +784,39 @@ const worldPoses: PoseData[] = [
 ];
 
 const photoUrl = (photo: string, options: string) =>
-  `https://images.unsplash.com/photo-${photo}?auto=format&q=75&${options}`;
+  `https://images.unsplash.com/photo-${photo}?auto=format&q=65&${options}`;
+
+export function thumbnailSrcSet(src: string) {
+  try {
+    const original = new URL(src, "https://picshow.invalid");
+    const localImage = original.origin === "https://picshow.invalid" &&
+      /^\/api\/images\/[a-f0-9-]+$/.test(original.pathname) &&
+      original.searchParams.get("thumb") === "1";
+    if (original.hostname !== "images.unsplash.com" && !localImage) return undefined;
+
+    if (localImage) {
+      return poseThumbnailWidths.map(width => {
+        const url = new URL(original);
+        url.searchParams.set("w", String(width));
+        return `${url.pathname}${url.search} ${width}w`;
+      }).join(", ");
+    }
+
+    const baseWidth = Number(original.searchParams.get("w")) || 320;
+    const baseHeight = Number(original.searchParams.get("h")) || Math.round(baseWidth * 1.21);
+    const heightRatio = baseHeight / baseWidth;
+    return poseThumbnailWidths.map((width) => {
+      const url = new URL(original);
+      url.searchParams.set("fm", "webp");
+      url.searchParams.set("q", "42");
+      url.searchParams.set("w", String(width));
+      url.searchParams.set("h", String(Math.round(width * heightRatio)));
+      return `${url.href} ${width}w`;
+    }).join(", ");
+  } catch {
+    return undefined;
+  }
+}
 
 /** Guide images are generated from each photo and live in public/guides. */
 function readGuide(id: string): Pose["guide"] {
@@ -868,9 +901,9 @@ export function makePose(data: Omit<PoseData, "paths"> & { paths: string[]; audi
     tip: data.tip,
     tags: data.tags,
     paths,
-    image: imageUrl ?? photoUrl(data.photo, "w=1100"),
+    image: imageUrl ?? photoUrl(data.photo, "w=900"),
     thumb: imageUrl ? imageUrl + "?thumb=1" :
-      `https://images.unsplash.com/photo-${data.photo}?fm=webp&q=60&w=336&h=406&fit=crop&crop=faces,entropy`,
+      `https://images.unsplash.com/photo-${data.photo}?fm=webp&q=42&w=300&h=363&fit=crop&crop=faces,entropy`,
     guide: readGuide(data.id),
     searchText: searchIndex(data, names),
   };

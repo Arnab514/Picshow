@@ -4,7 +4,8 @@ import { readDirectory } from "@/lib/directory-server";
 import { labels, audiences, type Audience } from "@/lib/categories";
 import { type Edit, type Geometry } from "@/lib/builtins";
 import { poses, poseTags } from "@/lib/poses";
-import { validatePhoto } from "@/lib/validate-photo";
+import { createPoseThumbnails, validatePhoto } from "@/lib/validate-photo";
+import { poseThumbnailWidths } from "@/lib/pose-images";
 
 const setup = "Check admin access and run supabase/builtins.sql and supabase/guided-poses.sql in Supabase.";
 const conflict = "This pose changed elsewhere. Reload before editing it again.";
@@ -57,7 +58,8 @@ export async function POST(request: Request) {
   if ((old?.version ?? "") !== form.get("version")) return failure(conflict, 409);
   const storage = client.storage.from(bucket);
   const remove = async (key: string) => {
-    const { error } = await storage.remove(["", "-cutout", "-outline"].map(suffix => key + suffix + ".webp"));
+    const suffixes = ["", "-cutout", "-outline", ...poseThumbnailWidths.map(width => `-thumb-${width}`)];
+    const { error } = await storage.remove(suffixes.map(suffix => key + suffix + ".webp"));
     return error ? "Saved, but the previous file needs manual cleanup in Storage." : "";
   };
 
@@ -89,7 +91,7 @@ export async function POST(request: Request) {
   if (photo) {
     const bytes = await validatePhoto(photo);
     if (bytes instanceof Response) return bytes;
-    const files = [{ suffix: "", bytes }];
+    const files = [{ suffix: "", bytes }, ...(await createPoseThumbnails(bytes))];
     guide = geometry(form.get("guide"));
     if (custom || form.has("guide")) {
       if (!guide) return failure("A valid camera guide is required.");

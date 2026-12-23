@@ -1,4 +1,22 @@
-const CACHE_NAME = "picshow-shell-v10";
+const CACHE_NAME = "picshow-shell-v12";
+const IMAGE_CACHE_NAME = "picshow-images-v2";
+const MAX_CACHED_IMAGES = 60;
+
+async function cacheImage(cache, request, response) {
+  try {
+    await cache.put(request, response.clone());
+    const requests = await cache.keys();
+    if (requests.length > MAX_CACHED_IMAGES) {
+      await Promise.all(
+        requests
+          .slice(0, requests.length - MAX_CACHED_IMAGES)
+          .map((entry) => cache.delete(entry)),
+      );
+    }
+  } catch (error) {
+    console.warn("Could not cache a pose thumbnail:", error);
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -16,7 +34,11 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => (key.startsWith("picshow-") || key.startsWith("posely-shell-")) && key !== CACHE_NAME)
+            .filter((key) =>
+              (key.startsWith("picshow-") || key.startsWith("posely-shell-")) &&
+              key !== CACHE_NAME &&
+              key !== IMAGE_CACHE_NAME,
+            )
             .map((key) => caches.delete(key)),
         ),
       )
@@ -27,7 +49,54 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) {
+  if (request.method !== "GET") return;
+
+  if (url.origin !== self.location.origin) {
+    const width = Number(url.searchParams.get("w"));
+    if (
+      url.hostname !== "images.unsplash.com" ||
+      request.destination !== "image" ||
+      !width ||
+      width > 480
+    ) {
+      return;
+    }
+
+    event.respondWith(
+      caches.open(IMAGE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+
+        const response = await fetch(request);
+        if (response.ok || response.type === "opaque") {
+          await cacheImage(cache, request, response);
+        }
+        return response;
+      }),
+    );
+    return;
+  }
+
+  if (
+    request.destination === "image" &&
+    url.pathname.startsWith("/api/images/") &&
+    url.searchParams.get("thumb") === "1"
+  ) {
+    event.respondWith(
+      caches.open(IMAGE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+
+        const response = await fetch(request);
+        if (
+          response.ok &&
+          /\bpublic\b/i.test(response.headers.get("Cache-Control") || "")
+        ) {
+          await cacheImage(cache, request, response);
+        }
+        return response;
+      }),
+    );
     return;
   }
 

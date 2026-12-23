@@ -45,6 +45,10 @@ Run [guided-poses.sql](./supabase/guided-poses.sql) after [builtins.sql](./supab
 - **Built-in poses > Add pose with camera guide** creates an additional library entry. Choose a clear photo, review the cutout and outline, enter a title and posing tip, and select one or more collections. Save as Live to publish or Hidden to review later.
 - The admin browser generates the guide with MediaPipe. If no person is detected, choose a clearer photo. The server stores all three images in the private storage bucket. The database stores their placement and search details. Visitors open the saved guide directly. Original bundled images stay unchanged.
 
+## Faster admin pose images
+
+Run [pose-thumbnails.sql](./supabase/pose-thumbnails.sql) after [private-images.sql](./supabase/private-images.sql) and [guided-poses.sql](./supabase/guided-poses.sql). New uploads and replacement photos save small WebP thumbnails at four responsive sizes. Published thumbnails are cacheable; hidden pose images remain private and are not added to the service-worker cache. Existing uploads without generated thumbnails are resized when first requested and can then be cached by the browser.
+
 ## Library management
 
 Run [library-management.sql](./supabase/library-management.sql) in the Supabase SQL Editor after [guided-poses.sql](./supabase/guided-poses.sql), then deploy the updated app. It preserves existing assignments. No additional keys are required.
@@ -104,6 +108,8 @@ Create a free key at [pexels.com/api](https://www.pexels.com/api/), add it to `.
 The shared logo source is `src/app/icon.svg`. Run `node scripts/icons.mjs` after changing it to regenerate the favicon, Apple and Android assets. The app includes a web manifest, installable PNG icons, an Apple home-screen icon, and a service worker that caches the home page and app assets for offline navigation. Browsers show their own install prompt when supported; iOS users can use Safari's **Share → Add to Home Screen**. Deploy over HTTPS for camera access, service workers, and PWA installation. The service worker cache is versioned so installed copies can replace stale cached app assets after an update.
 
 The app uses browser camera APIs, so test on physical iOS and Android devices before release. Camera zoom uses the phone's camera zoom when the browser exposes it, and falls back to digital zoom otherwise. Pinch gestures are handled inside the camera preview rather than zooming the page; page zoom remains available elsewhere for accessibility. Flashlight control is shown only when supported by the active camera and browser. Browsers cannot display the full native camera app UI inside a web page, and camera controls vary by device.
+
+Pose cards use lazy-loaded, responsive WebP thumbnails (200–480px wide); the library initially shows 12 poses and loads more on request. The service worker keeps up to 60 public Unsplash and admin-upload thumbnails for repeat visits and offline browsing. Full reference images are requested only when needed for the camera guide.
 
 ## Email confirmation and Google sign-in
 

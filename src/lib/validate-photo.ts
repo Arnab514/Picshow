@@ -1,6 +1,7 @@
 import "server-only";
 import sharp from "sharp";
 import { failure } from "./supabase";
+import { poseThumbnailWidths } from "./pose-images";
 
 export async function validatePhoto(photo: FormDataEntryValue | null) {
   if (!(photo instanceof File) || photo.type !== "image/webp") return failure("Expected WebP.");
@@ -16,4 +17,14 @@ export async function validatePhoto(photo: FormDataEntryValue | null) {
   }
 
   return bytes;
+}
+
+export async function createPoseThumbnails(bytes: Buffer) {
+  return Promise.all(poseThumbnailWidths.map(async width => ({
+    suffix: `-thumb-${width}`,
+    bytes: await sharp(bytes, { limitInputPixels: 1440 ** 2 })
+      .resize({ width, height: Math.round(width * 1.21), fit: "cover", withoutEnlargement: true })
+      .webp({ quality: 42, effort: 4 })
+      .toBuffer(),
+  })));
 }

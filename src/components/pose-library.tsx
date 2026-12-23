@@ -27,6 +27,7 @@ import {
   matchesSearch,
   poses,
   poseTags,
+  thumbnailSrcSet,
   type Pose,
   type PoseTag,
 } from "@/lib/poses";
@@ -43,7 +44,7 @@ const covers: Record<string, string> = {
   Groups: "friends-hill-jump", Lifestyle: "saree-sun-flare", Rides: "bike-lean-mountain-cafe",
   Occasions: "couple-riverside-wedding", Urban: "evening-jeans",
 };
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 12;
 const SEARCH_DELAY_MS = 700;
 
 type PoseLibraryProps = {
@@ -112,7 +113,7 @@ export function PoseLibrary({
   }, []);
   const catalog = useMemo(() => {
     const names = labels(groups);
-    return (changes ? buildCatalog(changes, uploads) : uploads)
+    return buildCatalog(changes ?? [], uploads)
       .map(pose => organize(pose, names))
       .filter(pose => audience === "All" || pose.audience === audience || pose.audience === "Both");
   }, [changes, uploads, groups, audience]);
@@ -320,7 +321,14 @@ export function PoseLibrary({
           onClick={() => { if (!requireSignIn(pose.id)) onOpen(pose, list); }}
           type="button"
         >
-          <img alt="" loading="lazy" decoding="async" src={pose.thumb} />
+          <img
+            alt=""
+            decoding="async"
+            loading="lazy"
+            sizes="(max-width: 680px) 46vw, (max-width: 960px) 30vw, 210px"
+            src={pose.thumb}
+            srcSet={thumbnailSrcSet(pose.thumb)}
+          />
           <span className="lib-try">
             <Camera aria-hidden="true" size={15} /> Try it
           </span>
@@ -462,7 +470,14 @@ export function PoseLibrary({
             if (!photo) return null;
             return (
               <button key={name + "/" + (section ?? "")} className="collection" onClick={() => changeView(name, section)}>
-                <img src={photo.thumb} loading="lazy" decoding="async" alt="" />
+                <img
+                  alt=""
+                  decoding="async"
+                  loading="lazy"
+                  sizes="(max-width: 680px) 46vw, (max-width: 960px) 30vw, 210px"
+                  src={photo.thumb}
+                  srcSet={thumbnailSrcSet(photo.thumb)}
+                />
                 <ArrowUpRight size={32} />
                 <strong>{title}</strong>
                 <span>{items.length} {items.length === 1 ? "pose" : "poses"}</span>

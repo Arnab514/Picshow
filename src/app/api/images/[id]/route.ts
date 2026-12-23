@@ -1,27 +1,46 @@
 import sharp from "sharp";
 import { adminClient, backend, configured, failure } from "@/lib/supabase";
 import { bucket, validId } from "@/lib/uploads";
+import { poseThumbnailKey, poseThumbnailWidths } from "@/lib/pose-images";
 
 export async function GET(request: Request, { params }: RouteContext<"/api/images/[id]">) {
   const { id } = await params;
   if (!validId.test(id.replace(/-(cutout|outline)$/, "")) || !configured()) return failure("Image unavailable.", 404);
+  const search = new URL(request.url).searchParams;
+  const preview = search.get("thumb") === "1";
+  const requestedWidth = Number(search.get("w"));
+  const width = poseThumbnailWidths.includes(requestedWidth as typeof poseThumbnailWidths[number])
+    ? requestedWidth : 360;
   const key = id + ".webp";
-  // Storage policies allow anonymous reads only for published poses.
-  let result = await backend().storage.from(bucket).download(key);
-  const published = !result.error;
+  const thumbnailKey = poseThumbnailKey(id, width);
+  const storage = backend().storage.from(bucket);
+  let result = await storage.download(preview ? thumbnailKey : key);
+  let storedThumbnail = preview && !result.error;
+  let published = !result.error;
+  if (result.error && preview) {
+    result = await storage.download(key);
+    published = !result.error;
+  }
   if (result.error) {
     const admin = await adminClient();
-    if (admin) result = await admin.storage.from(bucket).download(key);
+    if (admin) {
+      const adminStorage = admin.storage.from(bucket);
+      if (preview) {
+        result = await adminStorage.download(thumbnailKey);
+        storedThumbnail = !result.error;
+      }
+      if (result.error) result = await adminStorage.download(key);
+    }
   }
   if (!result.data) return failure("Image unavailable.", 404);
-  const preview = new URL(request.url).searchParams.get("thumb") === "1";
-  const body = preview
+  const body = preview && !storedThumbnail
     ? new Uint8Array(await sharp(await result.data.arrayBuffer())
-        .resize({ width: 336, height: 406, fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 62 }).toBuffer())
+        .resize({ width, height: Math.round(width * 1.21), fit: "cover", withoutEnlargement: true })
+        .webp({ quality: 42, effort: 4 }).toBuffer())
     : result.data;
   return new Response(body, { headers: {
-    "Content-Type": "image/webp", "Cache-Control": preview && published ? "private, max-age=300" : "private, no-store",
+    "Content-Type": "image/webp",
+    "Cache-Control": preview && published ? "public, max-age=86400, immutable" : "private, no-store",
     "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
   } });
 }

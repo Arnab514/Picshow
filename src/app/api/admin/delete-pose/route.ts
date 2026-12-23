@@ -1,6 +1,7 @@
 import { adminClient, failure, guard, json } from "@/lib/supabase";
 import { bucket, validId } from "@/lib/uploads";
 import { poses } from "@/lib/poses";
+import { poseThumbnailWidths } from "@/lib/pose-images";
 
 export async function DELETE(request: Request) {
   const denied = guard(request);
@@ -28,7 +29,8 @@ export async function DELETE(request: Request) {
   if (pending.error) return json({ pending: true });
   const ids = pending.data.map(row => row.photo_id as string);
   if (!ids.length) return json({ pending: false });
-  const files = ids.flatMap(id => ["", "-cutout", "-outline"].map(s => id + s + ".webp"));
+  const suffixes = ["", "-cutout", "-outline", ...poseThumbnailWidths.map(width => `-thumb-${width}`)];
+  const files = ids.flatMap(id => suffixes.map(suffix => id + suffix + ".webp"));
   const removed = await client.storage.from(bucket).remove(files);
   if (removed.error) return json({ pending: true });
   const done = await client.from("pose_cleanup").delete().in("photo_id", ids);

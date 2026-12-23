@@ -47,7 +47,11 @@ const isCouple = (pose: Pose | undefined) => !!pose?.paths.some((path) => path.c
 function smallImage(src: string) {
   try {
     const url = new URL(src, location.href);
-    if (url.hostname === "images.unsplash.com") url.searchParams.set("w", "480");
+    if (url.hostname === "images.unsplash.com") {
+      url.searchParams.set("fm", "webp");
+      url.searchParams.set("q", "50");
+      url.searchParams.set("w", "480");
+    }
     return url.href;
   } catch {
     return src;
@@ -175,7 +179,7 @@ export function usePoseAI(options: Options): PoseAI {
         setState((s) => ({ ...s, label: "Reading this pose…", score: null, hint: "" }));
         const image = new Image();
         image.crossOrigin = "anonymous";
-        image.src = pose.image;
+        image.src = smallImage(pose.image);
         try {
           await image.decode();
           if (stopped) return;

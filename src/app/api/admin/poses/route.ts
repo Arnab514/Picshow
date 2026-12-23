@@ -1,4 +1,4 @@
-import { validatePhoto } from "@/lib/validate-photo";
+import { createPoseThumbnails, validatePhoto } from "@/lib/validate-photo";
 import { adminClient, failure, guard, json } from "@/lib/supabase";
 import { bucket, fetchUploads } from "@/lib/uploads";
 import { readDirectory } from "@/lib/directory-server";
@@ -42,11 +42,22 @@ export async function POST(request: Request) {
     featured: form.has("featured"), published: true };
   const storage = client.storage.from(bucket);
   const key = row.id + ".webp";
-  const upload = await storage.upload(key, bytes, { contentType: "image/webp" });
-  if (upload.error) return failure("Image upload failed.", 502);
+  const files = [{ key, bytes }, ...(await createPoseThumbnails(bytes)).map(file => ({
+    key: row.id + file.suffix + ".webp",
+    bytes: file.bytes,
+  }))];
+  const uploaded: string[] = [];
+  for (const file of files) {
+    const upload = await storage.upload(file.key, file.bytes, { contentType: "image/webp" });
+    if (upload.error) {
+      if (uploaded.length) await storage.remove(uploaded);
+      return failure("Image upload failed.", 502);
+    }
+    uploaded.push(file.key);
+  }
   const { error } = await client.from("pose_uploads").insert(row);
   if (error) {
-    if (error.code) await storage.remove([key]);
+    if (error.code) await storage.remove(uploaded);
     return failure("Pose could not be published.", 502);
   }
   return json(row, 201);
